@@ -177,15 +177,23 @@ class SleepMonitorService : Service() {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH or
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 )
-            } catch (_: SecurityException) {
-                startForeground(
-                    NOTIFICATION_ID_MONITOR,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                )
+            } catch (_: Throwable) {
+                try {
+                    startForeground(
+                        NOTIFICATION_ID_MONITOR,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    )
+                } catch (_: Throwable) {
+                    stopSelf()
+                }
             }
         } else {
-            startForeground(NOTIFICATION_ID_MONITOR, notification)
+            try {
+                startForeground(NOTIFICATION_ID_MONITOR, notification)
+            } catch (_: Throwable) {
+                stopSelf()
+            }
         }
     }
 
@@ -701,7 +709,7 @@ class SleepMonitorService : Service() {
 
         val snoozeLabel = "Rinvia ${currentSettings.snoozeMinutes}m"
         return NotificationCompat.Builder(this, NightGuardApp.CHANNEL_MONITOR_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_nightguard)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(openAppIntent)
@@ -730,7 +738,7 @@ class SleepMonitorService : Service() {
         )
 
         val notification = NotificationCompat.Builder(this, NightGuardApp.CHANNEL_PRE_FADE_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_nightguard)
             .setContentTitle("Stai ancora guardando?")
             .setContentText("Fade-out silenzioso tra ${remainingSeconds}s. Tocca per continuare.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -781,9 +789,7 @@ class SleepMonitorService : Service() {
             }
             try {
                 ContextCompat.startForegroundService(context, intent)
-            } catch (_: IllegalStateException) {
-                // Fallback if called in a restricted background state
-            } catch (_: SecurityException) {
+            } catch (_: Throwable) {
             }
         }
 

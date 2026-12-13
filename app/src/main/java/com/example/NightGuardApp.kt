@@ -26,7 +26,7 @@ class NightGuardApp : Application() {
 
         appScope.launch {
             val settings = settingsRepository.settingsFlow.first()
-            AlarmScheduler.syncSchedule(applicationContext, settings)
+            AlarmScheduler.rescheduleNextOccurrenceOnly(applicationContext, settings)
         }
     }
 

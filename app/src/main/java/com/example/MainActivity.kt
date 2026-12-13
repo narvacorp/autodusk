@@ -4,6 +4,7 @@ import android.Manifest
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -78,6 +79,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.permissions.PermissionChecklistItem
 import com.example.permissions.PermissionHelper
 import com.example.permissions.PermissionKind
+import com.example.scheduler.AlarmScheduler
 import com.example.ui.DashboardScreen
 import com.example.ui.NightGuardViewModel
 import com.example.ui.PermissionChecklistScreen
@@ -94,6 +96,7 @@ import com.example.ui.theme.SurfaceHigh
 import com.example.ui.theme.SurfaceNight
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
 
 const val ROUTE_DASHBOARD = "dashboard"
 const val ROUTE_PERMISSIONS = "permissions"
@@ -101,6 +104,9 @@ const val ROUTE_PERMISSIONS = "permissions"
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.attributes = window.attributes.apply {
+            screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
@@ -125,45 +131,20 @@ fun NightGuardRootApp(
     val currentDestination = navBackStackEntry?.destination
     val missingPermissions = uiState.permissions.totalCount - uiState.permissions.grantedCount
 
-    // Automatic first-launch permission sequence state
-    var autoWizardStarted by remember { mutableStateOf(false) }
-    var lastRequestedKind by remember { mutableStateOf<PermissionKind?>(null) }
     var skippedKinds by remember { mutableStateOf(setOf<PermissionKind>()) }
+    var notificationPromptedOnce by remember { mutableStateOf(false) }
 
     val nextMissingItem: PermissionChecklistItem? = remember(uiState.permissions, skippedKinds) {
         uiState.permissions.items.firstOrNull { !it.granted && it.kind !in skippedKinds }
     }
 
-    fun launchPermissionRequest(kind: PermissionKind, notificationLauncher: () -> Unit) {
-        lastRequestedKind = kind
-        if (kind == PermissionKind.POST_NOTIFICATIONS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            notificationLauncher()
-        } else {
-            runCatching {
-                context.startActivity(PermissionHelper.buildSettingsIntent(context, kind))
-            }
-        }
-    }
-
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
+    ) {
         viewModel.refreshPermissions()
-        val updatedSnapshot = PermissionHelper.checkAll(context)
-        if (granted && !uiState.settings.firstLaunchOnboardingDone) {
-            val next = updatedSnapshot.items.firstOrNull { !it.granted && it.kind !in skippedKinds }
-            if (next != null) {
-                lastRequestedKind = next.kind
-                runCatching {
-                    context.startActivity(PermissionHelper.buildSettingsIntent(context, next.kind))
-                }
-            } else {
-                viewModel.markFirstLaunchOnboardingDone()
-            }
-        }
     }
 
-    // Refresh permissions whenever user returns from system settings; auto-advance if just granted
+    // Refresh permissions whenever returning from Settings and sync active window safely in foreground
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -171,24 +152,6 @@ fun NightGuardRootApp(
                 val snapshot = PermissionHelper.checkAll(context)
                 if (snapshot.allGranted && !uiState.settings.firstLaunchOnboardingDone) {
                     viewModel.markFirstLaunchOnboardingDone()
-                } else if (
-                    autoWizardStarted &&
-                    !uiState.settings.firstLaunchOnboardingDone &&
-                    lastRequestedKind != null
-                ) {
-                    val justGranted = snapshot.items
-                        .firstOrNull { it.kind == lastRequestedKind }
-                        ?.granted == true
-                    if (justGranted) {
-                        val next = snapshot.items.firstOrNull { !it.granted && it.kind !in skippedKinds }
-                        if (next != null) {
-                            launchPermissionRequest(next.kind) {
-                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                        } else {
-                            viewModel.markFirstLaunchOnboardingDone()
-                        }
-                    }
                 }
             }
         }
@@ -198,21 +161,19 @@ fun NightGuardRootApp(
         }
     }
 
-    // Trigger first missing permission automatically on very first app launch
-    LaunchedEffect(uiState.settingsLoaded, uiState.settings.firstLaunchOnboardingDone) {
-        if (
-            uiState.settingsLoaded &&
-            !uiState.settings.firstLaunchOnboardingDone &&
-            !autoWizardStarted
-        ) {
-            autoWizardStarted = true
-            val firstMissing = uiState.permissions.items.firstOrNull { !it.granted }
-            if (firstMissing == null) {
-                viewModel.markFirstLaunchOnboardingDone()
-            } else {
-                launchPermissionRequest(firstMissing.kind) {
-                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
+    // Once settings are loaded in foreground, sync schedule safely and auto-prompt POST_NOTIFICATIONS once
+    LaunchedEffect(uiState.settingsLoaded) {
+        if (uiState.settingsLoaded) {
+            AlarmScheduler.syncSchedule(context, uiState.settings)
+            if (
+                !uiState.settings.firstLaunchOnboardingDone &&
+                !notificationPromptedOnce &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !PermissionHelper.isPostNotificationsGranted(context)
+            ) {
+                notificationPromptedOnce = true
+                delay(350L)
+                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
     }
@@ -364,8 +325,17 @@ fun NightGuardRootApp(
             totalCount = uiState.permissions.totalCount,
             currentItem = nextMissingItem,
             onGrantCurrent = {
-                launchPermissionRequest(nextMissingItem.kind) {
+                if (
+                    nextMissingItem.kind == PermissionKind.POST_NOTIFICATIONS &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ) {
                     notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    runCatching {
+                        context.startActivity(
+                            PermissionHelper.buildSettingsIntent(context, nextMissingItem.kind)
+                        )
+                    }
                 }
             },
             onSkipCurrent = {
@@ -443,7 +413,7 @@ private fun FirstLaunchPermissionDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Per avviarsi in automatico all'accensione, ignorare il risparmio energetico (modalità Salute) e bloccare lo schermo quando ti addormenti, NightGuard Sleep richiede questi permessi:",
+                    text = "Configuriamo subito i permessi necessari per il funzionamento automatico notturno (modalità Salute senza risparmio energetico):",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
