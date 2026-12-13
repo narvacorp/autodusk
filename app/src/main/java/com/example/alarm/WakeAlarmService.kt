@@ -31,7 +31,6 @@ class WakeAlarmService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var vibrating: Vibrator? = null
     private var audio: WakeAlarmAudio? = null
-    private var previousAlarmVolume: Int? = null
     private var active: WakeAlarmSession? = null
     private val timeout = Runnable { stopRinging() }
 
@@ -89,17 +88,19 @@ class WakeAlarmService : Service() {
         if (current >= minimum) return
         try {
             manager.setStreamVolume(AudioManager.STREAM_ALARM, minimum, 0)
-            previousAlarmVolume = current
+            val store = WakeAlarmStore(this)
+            if (store.previousAlarmVolume == null) store.previousAlarmVolume = current
         } catch (error: SecurityException) {
             Log.w("WakeAlarmService", "Volume sveglia non modificabile", error)
         }
     }
 
     private fun restoreAlarmVolume() {
-        val previous = previousAlarmVolume ?: return
-        previousAlarmVolume = null
+        val store = WakeAlarmStore(this)
+        val previous = store.previousAlarmVolume ?: return
         try {
             getSystemService(AudioManager::class.java)?.setStreamVolume(AudioManager.STREAM_ALARM, previous, 0)
+            store.previousAlarmVolume = null
         } catch (error: SecurityException) {
             Log.w("WakeAlarmService", "Volume sveglia non ripristinato", error)
         }

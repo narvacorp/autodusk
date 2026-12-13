@@ -40,6 +40,13 @@ internal class WakeAlarmStore(context: Context) {
         }.commit()
     }
 
+    /** Volume sveglia da rimettere: su disco, se il processo muore mentre suona. */
+    var previousAlarmVolume: Int?
+        get() = preferences.getInt("previous_alarm_volume", -1).takeIf { it >= 0 }
+        set(value) {
+            preferences.edit().putInt("previous_alarm_volume", value ?: -1).commit()
+        }
+
     var armedAtMillis: Long?
         get() = preferences.getLong("armed_at", 0).takeIf { it > 0 }
         set(value) {

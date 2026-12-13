@@ -97,10 +97,17 @@ class SleepMonitorService : Service() {
                     }
                 }
 
-                Intent.ACTION_SCREEN_ON,
+                // Lo schermo si accende anche da solo (notifiche, chiamate): non è una
+                // prova che qualcuno sia sveglio, quindi il volume non risale mentre suona.
+                Intent.ACTION_SCREEN_ON -> {
+                    isScreenInteractive = true
+                    timer.onActivity(SystemClock.elapsedRealtime())
+                    if (fadeJob?.isActive != true) SavedVolume.restoreIfSilent(context)
+                }
+
                 Intent.ACTION_USER_PRESENT -> {
                     isScreenInteractive = true
-                    handleUserActivity("Schermo acceso")
+                    handleUserActivity("Telefono sbloccato")
                 }
             }
         }
