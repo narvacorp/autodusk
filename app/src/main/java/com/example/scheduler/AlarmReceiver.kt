@@ -21,20 +21,20 @@ class AlarmReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 val settings = app?.settingsRepository?.settingsFlow?.first()
-                if (settings == null) return@launch
+                if (settings == null || app == null) return@launch
                 DndController.apply(context, settings)
                 when (action) {
                     AlarmScheduler.ACTION_START_WINDOW -> {
-                        if (AlarmScheduler.shouldBeArmed(settings)) {
-                            SleepMonitorService.start(
-                                context,
-                                SleepMonitorService.ACTION_START_MONITORING
-                            )
+                        if (AlarmScheduler.shouldBeArmed(settings) &&
+                            !SleepMonitorService.start(context, SleepMonitorService.ACTION_START_MONITORING)
+                        ) {
+                            app.notifyStartFailed()
                         }
                     }
 
+                    // Uno stop in ritardo non deve spegnere una fascia già ripartita.
                     AlarmScheduler.ACTION_STOP_WINDOW -> {
-                        if (!settings.manualMonitoringActive) {
+                        if (!AlarmScheduler.shouldBeArmed(settings)) {
                             SleepMonitorService.stop(context)
                         }
                     }

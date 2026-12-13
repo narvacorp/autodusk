@@ -14,6 +14,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -24,6 +25,7 @@ import androidx.core.content.ContextCompat
 import com.example.MainActivity
 import com.example.NightGuardApp
 import com.example.R
+import com.example.alarm.WakeAlarmState
 import com.example.data.SleepSettings
 import com.example.overlay.OverlayController
 import com.example.permissions.PermissionHelper
@@ -118,9 +120,9 @@ class SleepMonitorService : Service() {
         overlayController = OverlayController(applicationContext)
 
         isScreenInteractive = powerManager.isInteractive
-        restoreVolumeIfSaved()
 
         startAsForeground(buildMonitorNotification("Monitoraggio attivo", "In attesa di inattività..."))
+        restoreVolumeIfSaved()
         registerScreenReceiver()
         registerAudioMonitoring()
         observeSettingsAndInteractions()
@@ -151,7 +153,7 @@ class SleepMonitorService : Service() {
                         repository.setManualMonitoringActive(false)
                     }
                     cancelFadeAndRestore("Monitoraggio fermato")
-                    stopSelf()
+                    stopSelfResult(startId)
                 }
             }
 
@@ -206,6 +208,13 @@ class SleepMonitorService : Service() {
 
     private fun observeSettingsAndInteractions() {
         val app = applicationContext as? NightGuardApp ?: return
+
+        // La sveglia che suona ha la precedenza: via il velo, volume com'era.
+        serviceScope.launch {
+            WakeAlarmState.ringing.collect { ringing ->
+                if (ringing) handleUserActivity("Sveglia")
+            }
+        }
 
         serviceScope.launch {
             app.settingsRepository.settingsFlow.collect { settings ->
@@ -344,6 +353,12 @@ class SleepMonitorService : Service() {
         }
         val now = SystemClock.elapsedRealtime()
 
+        if (WakeAlarmState.ringing.value) {
+            timer.onActivity(now)
+            showIdle("Sveglia", "Il timer riparte dopo la sveglia")
+            return
+        }
+
         if (isInCall()) {
             timer.onActivity(now)
             showIdle("Chiamata in corso", "Il timer riparte a fine chiamata")
@@ -417,9 +432,7 @@ class SleepMonitorService : Service() {
     }
 
     private fun startTestFadeOut() {
-        if (fadeJob?.isActive == true) {
-            cancelFadeAndRestore("Test precedente annullato")
-        }
+        if (fadeJob?.isActive == true) return
         startFadeOutSequence(durationSeconds = TEST_FADE_DURATION_SECONDS, isTest = true)
     }
 
@@ -497,12 +510,22 @@ class SleepMonitorService : Service() {
         var lockAttempted = false
 
         // L'anteprima mostra solo volume e velo: niente pausa, niente blocco.
+        if (!isTest && (isInCall() || WakeAlarmState.ringing.value)) {
+            cancelFadeAndRestore("Chiamata o sveglia in corso")
+            return
+        }
+
         if (!isTest) {
             pauseActiveMediaSessions()
             dispatchMediaPauseKeyEvent()
             holdAudioFocus()
             delay(PAUSE_CHECK_MS)
-            stillPlaying = audioManager.isMusicActive
+            stillPlaying = isStillPlaying()
+
+            if (isInCall() || WakeAlarmState.ringing.value) {
+                cancelFadeAndRestore("Chiamata o sveglia in corso")
+                return
+            }
 
             if (powerManager.isInteractive) {
                 lockAttempted = true
@@ -527,7 +550,7 @@ class SleepMonitorService : Service() {
             }
         }
 
-        timer.reset(SystemClock.elapsedRealtime())
+        if (!isTest) timer.reset(SystemClock.elapsedRealtime())
 
         SleepMonitorBus.updateState {
             it.copy(
@@ -545,6 +568,22 @@ class SleepMonitorService : Service() {
         } else {
             updateMonitorNotification(title = statusSummary, text = "Resto attivo fino a fine fascia oraria")
         }
+    }
+
+    /** Se vediamo le sessioni chiediamo a loro, altrimenti resta l'indicatore globale. */
+    private fun isStillPlaying(): Boolean {
+        if (PermissionHelper.isNotificationListenerGranted(this)) {
+            try {
+                val controllers = getSystemService(MediaSessionManager::class.java)
+                    ?.getActiveSessions(MediaNotificationListener.getComponentName(this))
+                    .orEmpty()
+                if (controllers.isNotEmpty()) {
+                    return controllers.any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+                }
+            } catch (_: SecurityException) {
+            }
+        }
+        return audioManager.isMusicActive
     }
 
     private fun pauseActiveMediaSessions() {
@@ -645,6 +684,7 @@ class SleepMonitorService : Service() {
     private fun cancelFadeAndRestore(reason: String) {
         fadeJob?.cancel()
         fadeJob = null
+        releaseAudioFocus()
         restoreVolumeIfSaved()
         overlayController.removeAllOverlays()
         dismissPreFadeNotification()
@@ -672,8 +712,8 @@ class SleepMonitorService : Service() {
 
     private fun restoreVolumeIfSaved() {
         val vol = savedMusicVolume ?: return
-        savedMusicVolume = null
         setMusicVolumeSafely(vol)
+        if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) >= vol) savedMusicVolume = null
     }
 
     private fun setMusicVolumeSafely(volume: Int) {
@@ -795,13 +835,15 @@ class SleepMonitorService : Service() {
         private const val PRE_FADE_PROMPT_SECONDS = 15
         private const val TEST_FADE_DURATION_SECONDS = 10
 
-        fun start(context: Context, action: String = ACTION_START_MONITORING) {
+        fun start(context: Context, action: String = ACTION_START_MONITORING): Boolean {
             val intent = Intent(context, SleepMonitorService::class.java).apply {
                 this.action = action
             }
-            try {
+            return try {
                 ContextCompat.startForegroundService(context, intent)
+                true
             } catch (_: Throwable) {
+                false
             }
         }
 

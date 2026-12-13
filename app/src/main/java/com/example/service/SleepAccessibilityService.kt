@@ -3,6 +3,7 @@ package com.example.service
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import com.example.NightGuardApp
 import com.example.scheduler.AlarmScheduler
@@ -33,7 +34,9 @@ class SleepAccessibilityService : AccessibilityService(), LockScreenDelegate {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val type = event?.eventType ?: return
         // I tocchi semplici li rileva l'overlay: qui arrivano solo gli scorrimenti.
-        if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+        // Con l'overlay concesso ogni tocco vero arriva già dalla sentinella, e gli
+        // scorrimenti automatici delle app non devono azzerare il timer.
+        if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED && !Settings.canDrawOverlays(this)) {
             SleepMonitorBus.notifyUserInteraction(System.currentTimeMillis())
         }
     }

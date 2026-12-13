@@ -345,7 +345,7 @@ private data class AlarmStatus(
 
 private fun readAlarmStatus(context: Context, store: WakeAlarmStore): AlarmStatus {
     val notifications = NotificationManagerCompat.from(context)
-    val importance = notifications.getNotificationChannel(WakeAlarmService.CHANNEL_ID)?.importance
+    val importance = notifications.getNotificationChannelCompat(WakeAlarmService.CHANNEL_ID)?.importance
     return AlarmStatus(
         config = store.read(),
         armedAtMillis = store.armedAtMillis,

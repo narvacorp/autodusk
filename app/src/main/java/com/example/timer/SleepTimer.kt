@@ -38,6 +38,6 @@ class SleepTimer(startMs: Long) {
     }
 
     private companion object {
-        const val SNOOZE_TAP_GRACE_MS = 5_000L
+        const val SNOOZE_TAP_GRACE_MS = 1_000L
     }
 }

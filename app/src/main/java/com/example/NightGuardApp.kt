@@ -3,8 +3,14 @@ package com.example
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import android.os.Build
+import android.os.UserManager
 import com.example.data.SettingsRepository
+import com.example.dnd.DndController
 import com.example.scheduler.AlarmScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,9 +30,31 @@ class NightGuardApp : Application() {
         settingsRepository = SettingsRepository(applicationContext)
         createNotificationChannels()
 
+        // Il processo può partire prima dello sblocco (sveglia): le impostazioni
+        // del monitoraggio non sono ancora leggibili.
+        if (getSystemService(UserManager::class.java)?.isUserUnlocked == false) return
+
         appScope.launch {
             val settings = settingsRepository.settingsFlow.first()
+            DndController.apply(applicationContext, settings)
             AlarmScheduler.rescheduleNextOccurrenceOnly(applicationContext, settings)
+        }
+    }
+
+    fun notifyStartFailed() {
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_PRE_FADE_ID)
+            .setSmallIcon(R.drawable.ic_stat_nightguard)
+            .setContentTitle("Monitoraggio non avviato")
+            .setContentText("Tocca per avviarlo e controlla il permesso sugli allarmi esatti.")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            NotificationManagerCompat.from(this).notify(START_FAILED_ID, notification)
+        } catch (_: SecurityException) {
         }
     }
 
@@ -63,6 +91,7 @@ class NightGuardApp : Application() {
     }
 
     companion object {
+        private const val START_FAILED_ID = 2003
         const val CHANNEL_MONITOR_ID = "nightguard_monitor_channel"
         const val CHANNEL_PRE_FADE_ID = "nightguard_pre_fade_silent_channel"
     }

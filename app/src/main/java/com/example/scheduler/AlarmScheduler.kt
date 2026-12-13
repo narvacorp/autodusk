@@ -17,6 +17,8 @@ object AlarmScheduler {
 
     private const val REQUEST_CODE_START = 1001
     private const val REQUEST_CODE_STOP = 1002
+    private const val REQUEST_CODE_STOP_BACKUP = 1003
+    private const val STOP_BACKUP_DELAY_MS = 60_000L
 
     fun isCurrentlyInsideWindow(
         settings: SleepSettings,
@@ -89,10 +91,18 @@ object AlarmScheduler {
             nextStart,
             buildAlarmPendingIntent(context, ACTION_START_WINDOW, REQUEST_CODE_START)
         )
+        if (settings.startHour == settings.endHour && settings.startMinute == settings.endMinute) return
+
         scheduleExactOrFallback(
             alarmManager,
             nextStop,
             buildAlarmPendingIntent(context, ACTION_STOP_WINDOW, REQUEST_CODE_STOP)
+        )
+        // Sopravvive alla revoca degli allarmi esatti: Non disturbare non resta acceso.
+        alarmManager.setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            nextStop + STOP_BACKUP_DELAY_MS,
+            buildAlarmPendingIntent(context, ACTION_STOP_WINDOW, REQUEST_CODE_STOP_BACKUP)
         )
     }
 
@@ -133,6 +143,7 @@ object AlarmScheduler {
     private fun cancelAlarms(context: Context, alarmManager: AlarmManager) {
         alarmManager.cancel(buildAlarmPendingIntent(context, ACTION_START_WINDOW, REQUEST_CODE_START))
         alarmManager.cancel(buildAlarmPendingIntent(context, ACTION_STOP_WINDOW, REQUEST_CODE_STOP))
+        alarmManager.cancel(buildAlarmPendingIntent(context, ACTION_STOP_WINDOW, REQUEST_CODE_STOP_BACKUP))
     }
 
     private fun buildAlarmPendingIntent(

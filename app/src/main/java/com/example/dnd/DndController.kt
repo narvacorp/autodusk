@@ -34,7 +34,9 @@ object DndController {
     }
 
     private fun enable(manager: NotificationManager, prefs: android.content.SharedPreferences) {
-        if (manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return
+        if (Build.VERSION.SDK_INT < 35 &&
+            manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
+        ) return
 
         // Da Android 15 le modifiche creano una regola propria dell'app: non c'è
         // una politica globale da salvare e rimettere.
@@ -63,6 +65,12 @@ object DndController {
     }
 
     private fun disable(manager: NotificationManager, prefs: android.content.SharedPreferences) {
+        if (Build.VERSION.SDK_INT < 35 &&
+            manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_PRIORITY
+        ) {
+            prefs.edit().putBoolean(KEY_ACTIVE, false).apply()
+            return
+        }
         if (Build.VERSION.SDK_INT < 35 && prefs.contains("categories")) {
             manager.notificationPolicy = NotificationManager.Policy(
                 prefs.getInt("categories", 0),

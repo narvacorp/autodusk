@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -76,6 +77,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.alarm.AlarmScreen
 import com.example.permissions.PermissionChecklistItem
 import com.example.permissions.PermissionHelper
 import com.example.permissions.PermissionKind
@@ -100,6 +102,7 @@ import kotlinx.coroutines.delay
 
 const val ROUTE_DASHBOARD = "dashboard"
 const val ROUTE_PERMISSIONS = "permissions"
+const val ROUTE_ALARM = "alarm"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -226,6 +229,38 @@ fun NightGuardRootApp(
                     )
                 )
 
+                val alarmSelected = currentDestination?.hierarchy?.any {
+                    it.route == ROUTE_ALARM
+                } == true
+
+                NavigationBarItem(
+                    selected = alarmSelected,
+                    onClick = {
+                        navController.navigate(ROUTE_ALARM) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    modifier = Modifier.testTag("nav_alarm"),
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Alarm,
+                            contentDescription = "Sveglia"
+                        )
+                    },
+                    label = { Text("Sveglia") },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = LunarIndigo,
+                        selectedTextColor = LunarIndigo,
+                        indicatorColor = LunarIndigoContainer,
+                        unselectedIconColor = TextSecondary,
+                        unselectedTextColor = TextSecondary
+                    )
+                )
+
                 NavigationBarItem(
                     selected = permissionsSelected,
                     onClick = {
@@ -306,6 +341,9 @@ fun NightGuardRootApp(
                         }
                     }
                 )
+            }
+            composable(ROUTE_ALARM) {
+                AlarmScreen()
             }
             composable(ROUTE_PERMISSIONS) {
                 PermissionChecklistScreen(
