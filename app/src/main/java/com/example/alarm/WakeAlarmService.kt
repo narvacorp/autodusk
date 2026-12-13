@@ -1,0 +1,190 @@
+package com.example.alarm
+
+import android.Manifest
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import androidx.core.app.NotificationCompat
+import com.example.R
+import java.util.UUID
+
+class WakeAlarmService : Service() {
+    private val handler = Handler(Looper.getMainLooper())
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var vibrating: Vibrator? = null
+    private var audio: WakeAlarmAudio? = null
+    private var active: WakeAlarmSession? = null
+    private val timeout = Runnable { stopRinging() }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_RING) {
+            if (active == null) startRinging()
+        } else {
+            val session = active
+            if (session == null) {
+                stopSelf(startId)
+            } else if (intent != null && intent.data?.fragment == session.id) {
+                when (intent.action) {
+                    ACTION_DISMISS -> stopRinging()
+                    ACTION_SNOOZE -> if (WakeAlarmScheduler.snooze(this, session.snoozeMinutes)) {
+                        stopRinging()
+                    } else {
+                        showWarning("Impossibile rimandare. Controlla l’accesso ad allarmi e promemoria.")
+                    }
+                }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startRinging() {
+        val config = WakeAlarmStore(this).read()
+        if (!config.enabled) {
+            stopSelf()
+            return
+        }
+        val session = WakeAlarmSession(UUID.randomUUID().toString(), config.snoozeMinutes)
+        createChannel(this)
+        startForeground(NOTIFICATION_ID, notification(session, launchFullScreen = true))
+        active = session
+        WakeAlarmState.publish(session)
+        wakeLock = getSystemService(PowerManager::class.java)
+            ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:WakeAlarm")
+            ?.apply { acquire(MAX_RING_MILLIS) }
+        handler.postDelayed(timeout, MAX_RING_MILLIS)
+        if (config.vibrate) startVibration()
+        audio = WakeAlarmAudio(this, handler) {
+            showWarning("Impossibile riprodurre la suoneria.")
+        }.also { it.start() }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun startVibration() {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            getSystemService(Vibrator::class.java)
+        } ?: return
+        if (!vibrator.hasVibrator()) return
+        val pattern = longArrayOf(0, 600, 900)
+        vibrating = vibrator
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> vibrator.vibrate(
+                VibrationEffect.createWaveform(pattern, 0),
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_ALARM),
+            )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> vibrator.vibrate(
+                VibrationEffect.createWaveform(pattern, 0), wakeAlarmAudioAttributes,
+            )
+            else -> vibrator.vibrate(pattern, 0, wakeAlarmAudioAttributes)
+        }
+    }
+
+    private fun showWarning(message: String) {
+        val updated = active?.copy(message = message) ?: return
+        active = updated
+        WakeAlarmState.publish(updated)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            getSystemService(NotificationManager::class.java)
+                ?.notify(NOTIFICATION_ID, notification(updated, launchFullScreen = false))
+        }
+    }
+
+    private fun notification(session: WakeAlarmSession, launchFullScreen: Boolean): Notification {
+        val show = PendingIntent.getActivity(
+            this, 0, WakeAlarmActivity.ringIntent(this, session.id), PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_nightguard)
+            .setContentTitle("Sveglia")
+            .setContentText(session.message ?: "La sveglia sta suonando")
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(show)
+            .apply { if (launchFullScreen) setFullScreenIntent(show, true) }
+            .addAction(0, "Rimanda", actionPendingIntent(ACTION_SNOOZE, session.id))
+            .addAction(0, "Spegni", actionPendingIntent(ACTION_DISMISS, session.id))
+            .build()
+    }
+
+    private fun actionPendingIntent(action: String, sessionId: String): PendingIntent =
+        PendingIntent.getService(this, 0, commandIntent(this, action, sessionId), PendingIntent.FLAG_IMMUTABLE)
+
+    private fun stopRinging() {
+        releaseAlarm()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun releaseAlarm() {
+        handler.removeCallbacks(timeout)
+        audio?.release()
+        audio = null
+        vibrating?.cancel()
+        vibrating = null
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+        if (active != null) WakeAlarmState.publish(null)
+        active = null
+    }
+
+    override fun onDestroy() {
+        releaseAlarm()
+        super.onDestroy()
+    }
+
+    internal companion object {
+        const val CHANNEL_ID = "wake_alarm_ringing"
+        private const val NOTIFICATION_ID = 338
+        private const val MAX_RING_MILLIS = 10 * 60_000L
+        private const val ACTION_DISMISS = "com.example.alarm.DISMISS"
+        private const val ACTION_SNOOZE = "com.example.alarm.SNOOZE"
+
+        fun createChannel(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Sveglia", NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = "Mostra la sveglia e i comandi per rimandarla o spegnerla"
+                    setSound(null, null)
+                    enableVibration(false)
+                    setShowBadge(false)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                },
+            )
+        }
+
+        fun control(context: Context, snooze: Boolean, sessionId: String) {
+            context.startService(commandIntent(context, if (snooze) ACTION_SNOOZE else ACTION_DISMISS, sessionId))
+        }
+
+        private fun commandIntent(context: Context, action: String, sessionId: String): Intent =
+            Intent(context, WakeAlarmService::class.java)
+                .setAction(action)
+                .setData(Uri.fromParts("wake-alarm", "command", sessionId))
+    }
+}
