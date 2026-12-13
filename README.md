@@ -63,6 +63,19 @@ flowchart LR
 
 **Ferma monitoraggio** vale fino alla fine della fascia in corso. «Non disturbare» resta attivo, la sveglia non cambia.
 
+## Batteria
+
+Di notte l'app fa poco: conta i secondi e aspetta. Fuori dalla fascia il monitoraggio è fermo e la sveglia usa l'allarme di sistema.
+
+Misura sul Motorola edge 60, monitoraggio acceso e schermo acceso senza video, in percentuale di un core:
+
+| Processo | Senza ottimizzazione | Ora |
+|---|---|---|
+| App | 1,7% | 1,0% |
+| Interfaccia di sistema (0,7% ad app ferma) | 8,2% | 1,2% |
+
+La stima è al massimo circa 1% di batteria a notte, video escluso. Non è ancora stata misurata senza cavo su una notte intera.
+
 ## Installazione
 
 1. Compila l'APK (vedi sotto) e installalo, via cavo con `adb install -r app/build/outputs/apk/debug/app-debug.apk` oppure copiandolo sul telefono.
