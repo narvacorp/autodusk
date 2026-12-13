@@ -14,7 +14,7 @@ App Android (Kotlin, Jetpack Compose) che gestisce la notte: ti addormenti davan
 - **Test fade-out:** solo anteprima, non mette in pausa e non blocca.
 
 ## Permessi
-Notifiche, allarmi esatti, esenzione batteria, overlay, Non disturbare, accesso alle notifiche (per mettere in pausa i player), Accessibilità (blocco schermo).
+Notifiche, allarmi esatti, esenzione batteria, overlay, Non disturbare, schermo intero, accesso alle notifiche (per mettere in pausa i player), Accessibilità (blocco schermo).
 
 ## Build
 ```

@@ -62,10 +62,14 @@ class NightGuardViewModel(application: Application) : AndroidViewModel(applicati
         viewModelScope.launch {
             val current = uiState.value.settings
             val stoppedUntil = if (enabled) 0L else AlarmScheduler.stopUntilMillis(current)
+            // Riaccendere dentro la fascia toglie solo la sospensione: non deve
+            // restare «manuale» e proseguire anche di giorno.
+            val manual = enabled &&
+                !(current.scheduleEnabled && AlarmScheduler.isCurrentlyInsideWindow(current))
             repository.setStoppedUntil(stoppedUntil)
-            repository.setManualMonitoringActive(enabled)
+            repository.setManualMonitoringActive(manual)
             val updated = current.copy(
-                manualMonitoringActive = enabled,
+                manualMonitoringActive = manual,
                 stoppedUntilMs = stoppedUntil
             )
             if (enabled) {

@@ -457,6 +457,7 @@ private fun iconForPermission(kind: PermissionKind): ImageVector {
         PermissionKind.BATTERY_OPTIMIZATION -> Icons.Rounded.BatterySaver
         PermissionKind.SYSTEM_OVERLAY -> Icons.Rounded.Layers
         PermissionKind.DO_NOT_DISTURB -> Icons.Rounded.DoNotDisturbOn
+        PermissionKind.FULL_SCREEN -> Icons.Rounded.Alarm
         PermissionKind.NOTIFICATION_LISTENER -> Icons.Rounded.NotificationsActive
         PermissionKind.ACCESSIBILITY_SERVICE -> Icons.Rounded.AccessibilityNew
     }

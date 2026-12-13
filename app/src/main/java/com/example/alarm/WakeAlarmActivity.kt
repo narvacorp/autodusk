@@ -106,15 +106,16 @@ internal fun AlarmRingControls(session: WakeAlarmSession) {
     // Tastoni grandi e ben distanziati: si premono da mezzi addormentati, senza mirare.
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(32.dp)) {
         session.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        // Rimanda è il primo e il più evidente: da mezzi addormentati l'errore si recupera.
         Button(
-            onClick = { WakeAlarmService.control(context, snooze = false, session.id) },
-            modifier = Modifier.fillMaxWidth().height(180.dp),
-            shape = RoundedCornerShape(36.dp),
-        ) { Text("Spegni", style = MaterialTheme.typography.displaySmall) }
-        OutlinedButton(
             onClick = { WakeAlarmService.control(context, snooze = true, session.id) },
             modifier = Modifier.fillMaxWidth().height(180.dp),
             shape = RoundedCornerShape(36.dp),
         ) { Text("Rimanda ${session.snoozeMinutes} min", style = MaterialTheme.typography.headlineLarge) }
+        OutlinedButton(
+            onClick = { WakeAlarmService.control(context, snooze = false, session.id) },
+            modifier = Modifier.fillMaxWidth().height(180.dp),
+            shape = RoundedCornerShape(36.dp),
+        ) { Text("Spegni", style = MaterialTheme.typography.displaySmall) }
     }
 }

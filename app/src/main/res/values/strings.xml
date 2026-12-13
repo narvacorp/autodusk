@@ -11,7 +11,7 @@
     <string name="notification_channel_name">Monitoraggio Notturno</string>
     <string name="notification_channel_desc">Notifica persistente mentre NightGuard Sleep protegge il tuo sonno.</string>
     <string name="notification_action_snooze">Rinvia 10m</string>
-    <string name="notification_action_stop">Ferma</string>
+    <string name="notification_action_stop">Ferma monitoraggio</string>
 
     <string name="hero_banner_desc">Illustrazione cielo notturno con luna crescente</string>
 </resources>

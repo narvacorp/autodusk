@@ -23,6 +23,7 @@ enum class PermissionKind {
     BATTERY_OPTIMIZATION,
     SYSTEM_OVERLAY,
     DO_NOT_DISTURB,
+    FULL_SCREEN,
     NOTIFICATION_LISTENER,
     ACCESSIBILITY_SERVICE
 }
@@ -54,6 +55,7 @@ object PermissionHelper {
         val battery = isBatteryOptimizationIgnored(context)
         val overlay = isOverlayGranted(context)
         val doNotDisturb = isDoNotDisturbGranted(context)
+        val fullScreen = NotificationManagerCompat.from(context).canUseFullScreenIntent()
         val notificationListener = isNotificationListenerGranted(context)
         val accessibility = isAccessibilityServiceEnabled(context)
 
@@ -92,6 +94,13 @@ object PermissionHelper {
                 description = "Di notte squillano solo i contatti Preferiti; sveglie e media restano udibili.",
                 granted = doNotDisturb,
                 buttonLabel = if (doNotDisturb) "Attivo" else "Consenti Non disturbare"
+            ),
+            PermissionChecklistItem(
+                kind = PermissionKind.FULL_SCREEN,
+                title = "Sveglia a schermo intero",
+                description = "Mostra Rimanda e Spegni sopra la schermata di blocco quando la sveglia suona.",
+                granted = fullScreen,
+                buttonLabel = if (fullScreen) "Attivo" else "Consenti schermo intero"
             ),
             PermissionChecklistItem(
                 kind = PermissionKind.NOTIFICATION_LISTENER,
@@ -217,6 +226,16 @@ object PermissionHelper {
             PermissionKind.SYSTEM_OVERLAY -> {
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
                     data = Uri.parse("package:${context.packageName}")
+                }
+            }
+
+            PermissionKind.FULL_SCREEN -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                    }
+                } else {
+                    openAppInfoIntent(context)
                 }
             }
 

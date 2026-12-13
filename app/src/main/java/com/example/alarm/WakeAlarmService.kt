@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -38,7 +39,11 @@ class WakeAlarmService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_RING) {
-            if (active == null) startRinging()
+            if (active == null) {
+                val now = SystemClock.elapsedRealtime()
+                val deadline = intent.getLongExtra(EXTRA_DEADLINE, now + MAX_RING_MILLIS)
+                startRinging((deadline - now).coerceIn(0L, MAX_RING_MILLIS))
+            }
         } else {
             val session = active
             if (session == null) {
@@ -54,16 +59,24 @@ class WakeAlarmService : Service() {
                 }
             }
         }
-        return START_NOT_STICKY
+        // Se il processo muore mentre suona, Android ricrea il servizio e ripete lo squillo.
+        return if (intent?.action == ACTION_RING) START_REDELIVER_INTENT else START_NOT_STICKY
     }
 
-    private fun startRinging() {
+    private fun startRinging(remainingMillis: Long) {
         val config = WakeAlarmStore(this).read()
         val session = WakeAlarmSession(UUID.randomUUID().toString(), config.snoozeMinutes)
         createChannel(this)
         // Android vuole startForeground anche quando usciamo subito.
-        startForeground(NOTIFICATION_ID, notification(session, launchFullScreen = config.enabled))
-        if (!config.enabled) {
+        try {
+            startForeground(NOTIFICATION_ID, notification(session, launchFullScreen = config.enabled && remainingMillis > 0))
+        } catch (error: RuntimeException) {
+            Log.e("WakeAlarmService", "Servizio in primo piano rifiutato", error)
+            WakeAlarmReceiver.ringWithNotificationOnly(this)
+            stopSelf()
+            return
+        }
+        if (!config.enabled || remainingMillis <= 0) {
             stopRinging()
             return
         }
@@ -72,8 +85,8 @@ class WakeAlarmService : Service() {
         WakeAlarmState.publish(session)
         wakeLock = getSystemService(PowerManager::class.java)
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:WakeAlarm")
-            ?.apply { acquire(MAX_RING_MILLIS) }
-        handler.postDelayed(timeout, MAX_RING_MILLIS)
+            ?.apply { acquire(remainingMillis) }
+        handler.postDelayed(timeout, remainingMillis)
         if (config.vibrate) startVibration()
         audio = WakeAlarmAudio(this, handler) {
             showWarning("Impossibile riprodurre la suoneria.")
@@ -180,7 +193,6 @@ class WakeAlarmService : Service() {
     internal companion object {
         const val CHANNEL_ID = "wake_alarm_ringing"
         private const val NOTIFICATION_ID = 338
-        private const val MAX_RING_MILLIS = 10 * 60_000L
         private const val ACTION_DISMISS = "com.example.alarm.DISMISS"
         private const val ACTION_SNOOZE = "com.example.alarm.SNOOZE"
 

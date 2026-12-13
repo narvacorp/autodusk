@@ -154,7 +154,9 @@ class SleepMonitorService : Service() {
                     val app = applicationContext as? NightGuardApp
                     app?.settingsRepository?.let { repository ->
                         val settings = repository.settingsFlow.first()
-                        repository.setStoppedUntil(AlarmScheduler.stopUntilMillis(settings))
+                        val until = AlarmScheduler.stopUntilMillis(settings)
+                        repository.setStoppedUntil(until)
+                        if (until > 0L) app.notifyStopped(until, settings.dndEnabled)
                         repository.setManualMonitoringActive(false)
                     }
                     cancelFadeAndRestore("Monitoraggio fermato")
@@ -322,8 +324,8 @@ class SleepMonitorService : Service() {
 
                 if (fadeJob?.isActive != true) {
                     evaluateIdleCountdown()
-                } else if (isInCall()) {
-                    cancelFadeAndRestore("Chiamata in arrivo")
+                } else if (isInCall() && !isPhoneRinging()) {
+                    cancelFadeAndRestore("Chiamata in corso")
                 }
                 delay(1000L)
             }
@@ -331,6 +333,16 @@ class SleepMonitorService : Service() {
     }
 
     private fun isInCall(): Boolean = audioManager.mode != AudioManager.MODE_NORMAL
+
+    private fun isPhoneRinging(): Boolean = audioManager.mode == AudioManager.MODE_RINGTONE
+
+    /** Durante uno squillo il fade aspetta: velo via, per leggere chi chiama. */
+    private suspend fun waitWhilePhoneRings() {
+        while (isPhoneRinging()) {
+            overlayController.removeDimmerOverlay()
+            delay(500L)
+        }
+    }
 
     private fun showIdle(title: String, text: String) {
         overlayController.removePreFadeBanner()
@@ -371,7 +383,7 @@ class SleepMonitorService : Service() {
         }
 
         if (isInCall()) {
-            timer.onActivity(now)
+            if (!isPhoneRinging()) timer.onActivity(now)
             showIdle("Chiamata in corso", "Il timer riparte a fine chiamata")
             return
         }
@@ -459,7 +471,7 @@ class SleepMonitorService : Service() {
                 "NightGuardSleep::FadeOutWakeLock"
             ).apply {
                 setReferenceCounted(false)
-                acquire((durationSeconds * 1000L) + 10_000L)
+                acquire((durationSeconds * 1000L) + 90_000L)
             }
 
             val startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -472,6 +484,11 @@ class SleepMonitorService : Service() {
 
             try {
                 for (step in 1..steps) {
+                    waitWhilePhoneRings()
+                    if (isInCall()) {
+                        cancelFadeAndRestore("Chiamata in corso")
+                        return@launch
+                    }
                     val progress = step.toFloat() / steps.toFloat()
                     val targetVolume = (startVolume * (1f - progress)).roundToInt().coerceAtLeast(0)
 
@@ -498,6 +515,11 @@ class SleepMonitorService : Service() {
                     delay(stepDelayMs)
                 }
 
+                waitWhilePhoneRings()
+                if (isInCall()) {
+                    cancelFadeAndRestore("Chiamata in corso")
+                    return@launch
+                }
                 completedNormally = true
                 executePauseAndLockSequence(isTest)
             } catch (e: CancellationException) {

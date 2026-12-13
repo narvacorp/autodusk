@@ -12,6 +12,8 @@ import android.os.UserManager
 import com.example.data.SettingsRepository
 import com.example.dnd.DndController
 import com.example.scheduler.AlarmScheduler
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,6 +40,28 @@ class NightGuardApp : Application() {
             val settings = settingsRepository.settingsFlow.first()
             DndController.apply(applicationContext, settings)
             AlarmScheduler.rescheduleNextOccurrenceOnly(applicationContext, settings)
+        }
+    }
+
+    /** Dopo «Ferma» il servizio sparisce: diciamo che cosa resta attivo. */
+    fun notifyStopped(untilMillis: Long, dndEnabled: Boolean) {
+        val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(untilMillis))
+        val dnd = dndEnabled &&
+            getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
+        val text = "Fino alle $time. " +
+            (if (dnd) "Non disturbare attivo: chiamano solo i Preferiti. " else "") +
+            "Sveglia invariata."
+        val notification = NotificationCompat.Builder(this, CHANNEL_MONITOR_ID)
+            .setSmallIcon(R.drawable.ic_stat_nightguard)
+            .setContentTitle("Monitoraggio sospeso")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setTimeoutAfter((untilMillis - System.currentTimeMillis()).coerceAtLeast(1_000L))
+            .build()
+        try {
+            NotificationManagerCompat.from(this).notify(STOPPED_ID, notification)
+        } catch (_: SecurityException) {
         }
     }
 
@@ -92,6 +116,7 @@ class NightGuardApp : Application() {
 
     companion object {
         private const val START_FAILED_ID = 2003
+        private const val STOPPED_ID = 2004
         const val CHANNEL_MONITOR_ID = "nightguard_monitor_channel"
         const val CHANNEL_PRE_FADE_ID = "nightguard_pre_fade_silent_channel"
     }

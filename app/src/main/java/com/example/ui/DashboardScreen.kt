@@ -502,19 +502,23 @@ private fun HeroStatusCard(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Attiva monitoraggio subito",
+                                text = "Monitoraggio video",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
                             Text(
-                                text = "Avvia o ferma manualmente fuori dalla fascia oraria",
+                                text = if (settings.stoppedUntilMs > System.currentTimeMillis()) {
+                                    "Sospeso fino a fine fascia • Non disturbare e sveglia invariati"
+                                } else {
+                                    "Si accende da solo nella fascia; qui lo avvii o lo fermi"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
                         Switch(
-                            checked = settings.manualMonitoringActive,
+                            checked = runtime.serviceRunning && AlarmScheduler.shouldBeArmed(settings),
                             onCheckedChange = onToggleManualMonitoring,
                             modifier = Modifier.testTag("manual_monitor_toggle"),
                             colors = SwitchDefaults.colors(

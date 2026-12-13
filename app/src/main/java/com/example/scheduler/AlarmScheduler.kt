@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.example.NightGuardApp
 import com.example.data.SleepSettings
 import com.example.dnd.DndController
 import com.example.service.SleepMonitorService
@@ -71,7 +72,9 @@ object AlarmScheduler {
         DndController.apply(context, settings)
 
         if (shouldBeArmed(settings)) {
-            SleepMonitorService.start(context, SleepMonitorService.ACTION_START_MONITORING)
+            if (!SleepMonitorService.start(context, SleepMonitorService.ACTION_START_MONITORING)) {
+                (context.applicationContext as? NightGuardApp)?.notifyStartFailed()
+            }
         } else {
             SleepMonitorService.stop(context)
         }

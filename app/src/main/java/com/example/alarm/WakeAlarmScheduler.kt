@@ -14,6 +14,20 @@ object WakeAlarmScheduler {
     private const val REQUEST_SETTINGS = 2
     private val deliveryGraceMillis = TimeUnit.MINUTES.toMillis(10)
 
+    /** Dopo un riavvio: se l'orario è passato da troppo, lo diciamo prima di riprogrammare. */
+    @Synchronized
+    internal fun onBoot(context: Context) {
+        val store = WakeAlarmStore(context)
+        val config = store.read()
+        store.armedAtMillis
+            ?.takeIf {
+                System.currentTimeMillis() - it > deliveryGraceMillis &&
+                    occurrenceAt(config, it, TimeZone.getDefault()) != null
+            }
+            ?.let { WakeAlarmReceiver.notifyMissed(context, it) }
+        schedule(context)
+    }
+
     @Synchronized
     fun reschedule(context: Context) {
         schedule(context)
@@ -106,3 +120,5 @@ object WakeAlarmScheduler {
 }
 
 internal const val ACTION_RING = "com.example.alarm.RING"
+internal const val EXTRA_DEADLINE = "com.example.alarm.DEADLINE"
+internal const val MAX_RING_MILLIS = 10 * 60_000L
