@@ -12,16 +12,11 @@ import java.util.concurrent.TimeUnit
 object WakeAlarmScheduler {
     private const val REQUEST_RING = 1
     private const val REQUEST_SETTINGS = 2
-    private val deliveryGraceMillis = TimeUnit.MINUTES.toMillis(2)
+    private val deliveryGraceMillis = TimeUnit.MINUTES.toMillis(10)
 
     @Synchronized
     fun reschedule(context: Context) {
         schedule(context)
-    }
-
-    @Synchronized
-    internal fun onClockChanged(context: Context) {
-        schedule(context, keepDue = false)
     }
 
     @Synchronized

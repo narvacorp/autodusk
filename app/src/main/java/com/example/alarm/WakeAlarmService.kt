@@ -10,6 +10,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.util.Log
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -29,6 +31,7 @@ class WakeAlarmService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var vibrating: Vibrator? = null
     private var audio: WakeAlarmAudio? = null
+    private var previousAlarmVolume: Int? = null
     private var active: WakeAlarmSession? = null
     private val timeout = Runnable { stopRinging() }
 
@@ -57,13 +60,15 @@ class WakeAlarmService : Service() {
 
     private fun startRinging() {
         val config = WakeAlarmStore(this).read()
-        if (!config.enabled) {
-            stopSelf()
-            return
-        }
         val session = WakeAlarmSession(UUID.randomUUID().toString(), config.snoozeMinutes)
         createChannel(this)
-        startForeground(NOTIFICATION_ID, notification(session, launchFullScreen = true))
+        // Android vuole startForeground anche quando usciamo subito.
+        startForeground(NOTIFICATION_ID, notification(session, launchFullScreen = config.enabled))
+        if (!config.enabled) {
+            stopRinging()
+            return
+        }
+        raiseAlarmVolume()
         active = session
         WakeAlarmState.publish(session)
         wakeLock = getSystemService(PowerManager::class.java)
@@ -74,6 +79,30 @@ class WakeAlarmService : Service() {
         audio = WakeAlarmAudio(this, handler) {
             showWarning("Impossibile riprodurre la suoneria.")
         }.also { it.start() }
+    }
+
+    /** Con il volume sveglia quasi a zero non si sentirebbe nulla: lo alziamo finché suona. */
+    private fun raiseAlarmVolume() {
+        val manager = getSystemService(AudioManager::class.java) ?: return
+        val current = manager.getStreamVolume(AudioManager.STREAM_ALARM)
+        val minimum = manager.getStreamMaxVolume(AudioManager.STREAM_ALARM) / 2
+        if (current >= minimum) return
+        try {
+            manager.setStreamVolume(AudioManager.STREAM_ALARM, minimum, 0)
+            previousAlarmVolume = current
+        } catch (error: SecurityException) {
+            Log.w("WakeAlarmService", "Volume sveglia non modificabile", error)
+        }
+    }
+
+    private fun restoreAlarmVolume() {
+        val previous = previousAlarmVolume ?: return
+        previousAlarmVolume = null
+        try {
+            getSystemService(AudioManager::class.java)?.setStreamVolume(AudioManager.STREAM_ALARM, previous, 0)
+        } catch (error: SecurityException) {
+            Log.w("WakeAlarmService", "Volume sveglia non ripristinato", error)
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -144,6 +173,7 @@ class WakeAlarmService : Service() {
         handler.removeCallbacks(timeout)
         audio?.release()
         audio = null
+        restoreAlarmVolume()
         vibrating?.cancel()
         vibrating = null
         wakeLock?.let { if (it.isHeld) it.release() }

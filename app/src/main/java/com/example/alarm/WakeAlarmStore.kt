@@ -37,13 +37,13 @@ internal class WakeAlarmStore(context: Context) {
             putInt("skip_date", config.skipDate ?: 0)
             putLong("snooze_at", config.snoozeAtMillis ?: 0)
             putInt("last_regular_date", config.lastRegularDate ?: 0)
-        }.apply()
+        }.commit()
     }
 
     var armedAtMillis: Long?
         get() = preferences.getLong("armed_at", 0).takeIf { it > 0 }
         set(value) {
-            preferences.edit().putLong("armed_at", value ?: 0).apply()
+            preferences.edit().putLong("armed_at", value ?: 0).commit()
         }
 
     val soundName: String?

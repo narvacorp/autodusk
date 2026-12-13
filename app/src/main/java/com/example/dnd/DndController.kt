@@ -46,7 +46,7 @@ object DndController {
                 .putInt("categories", old.priorityCategories)
                 .putInt("callers", old.priorityCallSenders)
                 .putInt("messages", old.priorityMessageSenders)
-                .apply()
+                .commit()
         }
 
         var categories = NotificationManager.Policy.PRIORITY_CATEGORY_CALLS
@@ -55,22 +55,18 @@ object DndController {
                 NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS or
                 NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA
         }
+        prefs.edit().putBoolean(KEY_ACTIVE, true).commit()
         manager.notificationPolicy = NotificationManager.Policy(
             categories,
             NotificationManager.Policy.PRIORITY_SENDERS_STARRED,
             NotificationManager.Policy.PRIORITY_SENDERS_STARRED
         )
         manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-        prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
     }
 
     private fun disable(manager: NotificationManager, prefs: android.content.SharedPreferences) {
-        if (Build.VERSION.SDK_INT < 35 &&
+        val changedByUser = Build.VERSION.SDK_INT < 35 &&
             manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_PRIORITY
-        ) {
-            prefs.edit().putBoolean(KEY_ACTIVE, false).apply()
-            return
-        }
         if (Build.VERSION.SDK_INT < 35 && prefs.contains("categories")) {
             manager.notificationPolicy = NotificationManager.Policy(
                 prefs.getInt("categories", 0),
@@ -78,7 +74,7 @@ object DndController {
                 prefs.getInt("messages", NotificationManager.Policy.PRIORITY_SENDERS_ANY)
             )
         }
-        manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
-        prefs.edit().putBoolean(KEY_ACTIVE, false).apply()
+        if (!changedByUser) manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+        prefs.edit().putBoolean(KEY_ACTIVE, false).commit()
     }
 }

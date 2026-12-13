@@ -41,7 +41,11 @@ class OverlayController(private val context: Context) {
             val startBrightness = fadeStartBrightness ?: readNormalizedSystemBrightness().also {
                 fadeStartBrightness = it
             }
-            val targetBrightness = (startBrightness * (1f - clampedProgress)).coerceIn(0.005f, startBrightness)
+            val targetBrightness = if (startBrightness < 0f) {
+                startBrightness
+            } else {
+                (startBrightness * (1f - clampedProgress)).coerceIn(0.005f, startBrightness)
+            }
 
             val existing = dimmerView
             val existingParams = dimmerParams
@@ -117,7 +121,8 @@ class OverlayController(private val context: Context) {
                 Settings.System.SCREEN_BRIGHTNESS,
                 100
             )
-            (raw.coerceIn(5, 255) / 255f)
+            if (raw > 255) return WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            (raw.coerceAtLeast(5) / 255f)
         } catch (_: Exception) {
             0.4f
         }

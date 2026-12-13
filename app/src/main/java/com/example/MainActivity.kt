@@ -78,10 +78,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.alarm.AlarmScreen
+import com.example.alarm.WakeAlarmScheduler
 import com.example.permissions.PermissionChecklistItem
 import com.example.permissions.PermissionHelper
 import com.example.permissions.PermissionKind
 import com.example.scheduler.AlarmScheduler
+import com.example.service.SavedVolume
 import com.example.ui.DashboardScreen
 import com.example.ui.NightGuardViewModel
 import com.example.ui.PermissionChecklistScreen
@@ -105,8 +107,15 @@ const val ROUTE_PERMISSIONS = "permissions"
 const val ROUTE_ALARM = "alarm"
 
 class MainActivity : ComponentActivity() {
+    override fun onResume() {
+        super.onResume()
+        // L'utente è qui: se un fade aveva lasciato il volume a zero, lo rimettiamo.
+        SavedVolume.restore(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WakeAlarmScheduler.reschedule(this)
         window.attributes = window.attributes.apply {
             screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         }

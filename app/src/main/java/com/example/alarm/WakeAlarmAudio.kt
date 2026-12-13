@@ -54,7 +54,7 @@ internal class WakeAlarmAudio(
                 current.setAudioAttributes(wakeAlarmAudioAttributes)
                 setSource(current)
                 current.setOnErrorListener { failed, _, _ ->
-                    if (player === failed) start()
+                    if (player === failed) handler.post { if (player === failed) start() }
                     true
                 }
                 current.setOnPreparedListener { prepared ->

@@ -75,14 +75,8 @@ class SleepMonitorService : Service() {
 
     /** Salvato su disco: se il processo muore a volume abbassato, al riavvio lo rimettiamo. */
     private var savedMusicVolume: Int?
-        get() = volumePrefs.getInt(KEY_SAVED_VOLUME, -1).takeIf { it >= 0 }
-        set(value) {
-            val editor = volumePrefs.edit()
-            if (value == null) editor.remove(KEY_SAVED_VOLUME) else editor.putInt(KEY_SAVED_VOLUME, value)
-            editor.apply()
-        }
-
-    private val volumePrefs by lazy { getSharedPreferences("volume_state", Context.MODE_PRIVATE) }
+        get() = SavedVolume.get(this)
+        set(value) = SavedVolume.set(this, value)
 
     private var fadeJob: Job? = null
     private var monitorLoopJob: Job? = null
@@ -121,8 +115,12 @@ class SleepMonitorService : Service() {
 
         isScreenInteractive = powerManager.isInteractive
 
-        startAsForeground(buildMonitorNotification("Monitoraggio attivo", "In attesa di inattività..."))
-        restoreVolumeIfSaved()
+        if (!startAsForeground(buildMonitorNotification("Monitoraggio attivo", "In attesa di inattività..."))) {
+            (applicationContext as? NightGuardApp)?.notifyStartFailed()
+            stopSelf()
+            return
+        }
+        SavedVolume.restoreIfSilent(this)
         registerScreenReceiver()
         registerAudioMonitoring()
         observeSettingsAndInteractions()
@@ -169,7 +167,7 @@ class SleepMonitorService : Service() {
     override fun onDestroy() {
         monitorLoopJob?.cancel()
         fadeJob?.cancel()
-        restoreVolumeIfSaved()
+        SavedVolume.restoreIfSilent(this)
         overlayController.removeAllOverlays()
         overlayController.removeTouchSentinel()
         releaseAudioFocus()
@@ -190,8 +188,8 @@ class SleepMonitorService : Service() {
         super.onDestroy()
     }
 
-    private fun startAsForeground(notification: Notification) {
-        try {
+    private fun startAsForeground(notification: Notification): Boolean {
+        return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
                     NOTIFICATION_ID_MONITOR,
@@ -201,8 +199,9 @@ class SleepMonitorService : Service() {
             } else {
                 startForeground(NOTIFICATION_ID_MONITOR, notification)
             }
+            true
         } catch (_: Throwable) {
-            stopSelf()
+            false
         }
     }
 
@@ -570,16 +569,14 @@ class SleepMonitorService : Service() {
         }
     }
 
-    /** Se vediamo le sessioni chiediamo a loro, altrimenti resta l'indicatore globale. */
+    /** Nel dubbio consideriamo che suoni ancora: un volume a zero è meglio di un audio che torna forte. */
     private fun isStillPlaying(): Boolean {
         if (PermissionHelper.isNotificationListenerGranted(this)) {
             try {
                 val controllers = getSystemService(MediaSessionManager::class.java)
                     ?.getActiveSessions(MediaNotificationListener.getComponentName(this))
                     .orEmpty()
-                if (controllers.isNotEmpty()) {
-                    return controllers.any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-                }
+                if (controllers.any { it.playbackState?.state == PlaybackState.STATE_PLAYING }) return true
             } catch (_: SecurityException) {
             }
         }
@@ -711,9 +708,7 @@ class SleepMonitorService : Service() {
     }
 
     private fun restoreVolumeIfSaved() {
-        val vol = savedMusicVolume ?: return
-        setMusicVolumeSafely(vol)
-        if (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) >= vol) savedMusicVolume = null
+        SavedVolume.restore(this)
     }
 
     private fun setMusicVolumeSafely(volume: Int) {
@@ -827,7 +822,6 @@ class SleepMonitorService : Service() {
 
         private const val NOTIFICATION_ID_MONITOR = 2001
         private const val NOTIFICATION_ID_PRE_FADE = 2002
-        private const val KEY_SAVED_VOLUME = "saved_music_volume"
         private const val NEW_PLAYBACK_GAP_MS = 60_000L
         private const val PAUSE_CHECK_MS = 1_500L
         private const val OWN_LOCK_IGNORE_MS = 5_000L

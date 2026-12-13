@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.example.NightGuardApp
 import com.example.dnd.DndController
+import com.example.service.SavedVolume
 import com.example.service.SleepMonitorService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     AlarmScheduler.ACTION_STOP_WINDOW -> {
                         if (!AlarmScheduler.shouldBeArmed(settings)) {
                             SleepMonitorService.stop(context)
+                            SavedVolume.restoreIfSilent(context)
                         }
                     }
                 }
