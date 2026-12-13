@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -101,15 +103,18 @@ class WakeAlarmActivity : ComponentActivity() {
 @Composable
 internal fun AlarmRingControls(session: WakeAlarmSession) {
     val context = LocalContext.current
-    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Tastoni grandi e ben distanziati: si premono da mezzi addormentati, senza mirare.
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(32.dp)) {
         session.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Button(
             onClick = { WakeAlarmService.control(context, snooze = false, session.id) },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Spegni") }
+            modifier = Modifier.fillMaxWidth().height(180.dp),
+            shape = RoundedCornerShape(36.dp),
+        ) { Text("Spegni", style = MaterialTheme.typography.displaySmall) }
         OutlinedButton(
             onClick = { WakeAlarmService.control(context, snooze = true, session.id) },
-            modifier = Modifier.fillMaxWidth(),
-        ) { Text("Rimanda di ${session.snoozeMinutes} min") }
+            modifier = Modifier.fillMaxWidth().height(180.dp),
+            shape = RoundedCornerShape(36.dp),
+        ) { Text("Rimanda ${session.snoozeMinutes} min", style = MaterialTheme.typography.headlineLarge) }
     }
 }
