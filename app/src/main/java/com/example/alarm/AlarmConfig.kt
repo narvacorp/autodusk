@@ -76,3 +76,12 @@ internal fun alarmCalendar(millis: Long, zone: TimeZone) =
 
 internal fun Calendar.localDateKey(): Int =
     get(Calendar.YEAR) * 10_000 + (get(Calendar.MONTH) + 1) * 100 + get(Calendar.DAY_OF_MONTH)
+
+/**
+ * Un orario nuovo o la sveglia riaccesa valgono da subito: oggi non è più «già suonata».
+ * Il resto delle modifiche conserva il ricordo, che evita doppi squilli ai cambi d'ora.
+ */
+fun afterUserEdit(previous: AlarmConfig, updated: AlarmConfig): AlarmConfig {
+    val rescheduled = updated.days != previous.days || (updated.enabled && !previous.enabled)
+    return if (rescheduled) updated.copy(lastRegularDate = null) else updated
+}

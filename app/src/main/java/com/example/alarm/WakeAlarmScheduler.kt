@@ -36,7 +36,8 @@ object WakeAlarmScheduler {
     @Synchronized
     internal fun update(context: Context, transform: (AlarmConfig) -> AlarmConfig) {
         val store = WakeAlarmStore(context)
-        val updated = transform(store.read())
+        val previous = store.read()
+        val updated = afterUserEdit(previous, transform(previous))
         store.write(if (updated.enabled) updated else updated.copy(snoozeAtMillis = null))
         schedule(context)
         if (!updated.enabled) context.stopService(Intent(context, WakeAlarmService::class.java))
