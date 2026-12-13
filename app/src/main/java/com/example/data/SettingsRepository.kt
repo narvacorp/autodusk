@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -26,10 +27,12 @@ data class SleepSettings(
     val inactivityMinutes: Int = 10,
     val fadeDurationSeconds: Int = 45,
     val snoozeMinutes: Int = 10,
-    val silentVideoFallbackEnabled: Boolean = true,
+    val silentVideoFallbackEnabled: Boolean = false,
     val preFadePromptEnabled: Boolean = true,
     val manualMonitoringActive: Boolean = false,
-    val firstLaunchOnboardingDone: Boolean = false
+    val firstLaunchOnboardingDone: Boolean = false,
+    val dndEnabled: Boolean = true,
+    val stoppedUntilMs: Long = 0L
 )
 
 class SettingsRepository(private val context: Context) {
@@ -47,6 +50,8 @@ class SettingsRepository(private val context: Context) {
         val PRE_FADE_PROMPT_ENABLED = booleanPreferencesKey("pre_fade_prompt_enabled")
         val MANUAL_MONITORING_ACTIVE = booleanPreferencesKey("manual_monitoring_active")
         val FIRST_LAUNCH_ONBOARDING_DONE = booleanPreferencesKey("first_launch_onboarding_done")
+        val DND_ENABLED = booleanPreferencesKey("dnd_enabled")
+        val STOPPED_UNTIL = longPreferencesKey("stopped_until_ms")
     }
 
     val settingsFlow: Flow<SleepSettings> = context.nightGuardDataStore.data
@@ -67,10 +72,12 @@ class SettingsRepository(private val context: Context) {
                 inactivityMinutes = (prefs[Keys.INACTIVITY_MINUTES] ?: 10).coerceIn(1, 60),
                 fadeDurationSeconds = (prefs[Keys.FADE_DURATION_SECONDS] ?: 45).coerceIn(5, 180),
                 snoozeMinutes = (prefs[Keys.SNOOZE_MINUTES] ?: 10).coerceIn(5, 30),
-                silentVideoFallbackEnabled = prefs[Keys.SILENT_VIDEO_FALLBACK] ?: true,
+                silentVideoFallbackEnabled = prefs[Keys.SILENT_VIDEO_FALLBACK] ?: false,
                 preFadePromptEnabled = prefs[Keys.PRE_FADE_PROMPT_ENABLED] ?: true,
                 manualMonitoringActive = prefs[Keys.MANUAL_MONITORING_ACTIVE] ?: false,
-                firstLaunchOnboardingDone = prefs[Keys.FIRST_LAUNCH_ONBOARDING_DONE] ?: false
+                firstLaunchOnboardingDone = prefs[Keys.FIRST_LAUNCH_ONBOARDING_DONE] ?: false,
+                dndEnabled = prefs[Keys.DND_ENABLED] ?: true,
+                stoppedUntilMs = prefs[Keys.STOPPED_UNTIL] ?: 0L
             )
         }
 
@@ -114,6 +121,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setManualMonitoringActive(active: Boolean) {
         context.nightGuardDataStore.edit { it[Keys.MANUAL_MONITORING_ACTIVE] = active }
+    }
+
+    suspend fun setDndEnabled(enabled: Boolean) {
+        context.nightGuardDataStore.edit { it[Keys.DND_ENABLED] = enabled }
+    }
+
+    suspend fun setStoppedUntil(timeMs: Long) {
+        context.nightGuardDataStore.edit { it[Keys.STOPPED_UNTIL] = timeMs }
     }
 
     suspend fun setFirstLaunchOnboardingDone(done: Boolean) {

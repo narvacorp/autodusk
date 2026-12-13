@@ -204,22 +204,13 @@ class OverlayController(private val context: Context) {
             container.setOnClickListener {
                 onUserStillWatching()
             }
-            container.setOnTouchListener { _, event ->
-                if (
-                    event.action == MotionEvent.ACTION_OUTSIDE ||
-                    event.action == MotionEvent.ACTION_DOWN
-                ) {
-                    onUserStillWatching()
-                }
-                false
-            }
 
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 overlayWindowType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
@@ -251,6 +242,49 @@ class OverlayController(private val context: Context) {
                     windowManager?.removeView(view)
                 } catch (_: Exception) {
                 }
+            }
+        }
+    }
+
+    private var sentinelView: View? = null
+
+    /**
+     * Finestra di 1 pixel che riceve ACTION_OUTSIDE a ogni tocco fatto altrove:
+     * rileva i tocchi semplici senza leggere nulla e senza l'accessibilità.
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    fun ensureTouchSentinel(onTouch: () -> Unit) {
+        mainHandler.post {
+            if (sentinelView != null || !canDrawOverlays() || windowManager == null) return@post
+            val view = View(context)
+            view.setOnTouchListener { _, event ->
+                if (event.action == MotionEvent.ACTION_OUTSIDE) onTouch()
+                false
+            }
+            val params = WindowManager.LayoutParams(
+                1,
+                1,
+                overlayWindowType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+                PixelFormat.TRANSLUCENT
+            ).apply { gravity = Gravity.TOP or Gravity.START }
+            try {
+                windowManager.addView(view, params)
+                sentinelView = view
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun removeTouchSentinel() {
+        mainHandler.post {
+            val view = sentinelView ?: return@post
+            sentinelView = null
+            try {
+                windowManager?.removeViewImmediate(view)
+            } catch (_: Exception) {
             }
         }
     }

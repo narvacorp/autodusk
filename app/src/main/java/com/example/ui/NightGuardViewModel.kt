@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.NightGuardApp
 import com.example.data.SleepSettings
+import com.example.dnd.DndController
 import com.example.permissions.PermissionHelper
 import com.example.permissions.PermissionSnapshot
 import com.example.scheduler.AlarmScheduler
@@ -59,8 +60,14 @@ class NightGuardViewModel(application: Application) : AndroidViewModel(applicati
 
     fun setManualMonitoring(enabled: Boolean) {
         viewModelScope.launch {
+            val current = uiState.value.settings
+            val stoppedUntil = if (enabled) 0L else AlarmScheduler.stopUntilMillis(current)
+            repository.setStoppedUntil(stoppedUntil)
             repository.setManualMonitoringActive(enabled)
-            val updated = uiState.value.settings.copy(manualMonitoringActive = enabled)
+            val updated = current.copy(
+                manualMonitoringActive = enabled,
+                stoppedUntilMs = stoppedUntil
+            )
             if (enabled) {
                 SleepMonitorService.start(app, SleepMonitorService.ACTION_START_MONITORING)
             } else {
@@ -72,7 +79,8 @@ class NightGuardViewModel(application: Application) : AndroidViewModel(applicati
     fun setScheduleEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.setScheduleEnabled(enabled)
-            val updated = uiState.value.settings.copy(scheduleEnabled = enabled)
+            repository.setStoppedUntil(0L)
+            val updated = uiState.value.settings.copy(scheduleEnabled = enabled, stoppedUntilMs = 0L)
             AlarmScheduler.syncSchedule(app, updated)
         }
     }
@@ -80,7 +88,8 @@ class NightGuardViewModel(application: Application) : AndroidViewModel(applicati
     fun setStartTime(hour: Int, minute: Int) {
         viewModelScope.launch {
             repository.setStartTime(hour, minute)
-            val updated = uiState.value.settings.copy(startHour = hour, startMinute = minute)
+            repository.setStoppedUntil(0L)
+            val updated = uiState.value.settings.copy(startHour = hour, startMinute = minute, stoppedUntilMs = 0L)
             AlarmScheduler.syncSchedule(app, updated)
         }
     }
@@ -88,8 +97,16 @@ class NightGuardViewModel(application: Application) : AndroidViewModel(applicati
     fun setEndTime(hour: Int, minute: Int) {
         viewModelScope.launch {
             repository.setEndTime(hour, minute)
-            val updated = uiState.value.settings.copy(endHour = hour, endMinute = minute)
+            repository.setStoppedUntil(0L)
+            val updated = uiState.value.settings.copy(endHour = hour, endMinute = minute, stoppedUntilMs = 0L)
             AlarmScheduler.syncSchedule(app, updated)
+        }
+    }
+
+    fun setDndEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.setDndEnabled(enabled)
+            DndController.apply(app, uiState.value.settings.copy(dndEnabled = enabled))
         }
     }
 

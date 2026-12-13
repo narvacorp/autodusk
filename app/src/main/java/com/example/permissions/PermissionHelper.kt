@@ -3,6 +3,7 @@ package com.example.permissions
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -21,7 +22,7 @@ enum class PermissionKind {
     EXACT_ALARM,
     BATTERY_OPTIMIZATION,
     SYSTEM_OVERLAY,
-    WRITE_SETTINGS,
+    DO_NOT_DISTURB,
     NOTIFICATION_LISTENER,
     ACCESSIBILITY_SERVICE
 }
@@ -52,7 +53,7 @@ object PermissionHelper {
         val exactAlarm = isExactAlarmGranted(context)
         val battery = isBatteryOptimizationIgnored(context)
         val overlay = isOverlayGranted(context)
-        val writeSettings = isWriteSettingsGranted(context)
+        val doNotDisturb = isDoNotDisturbGranted(context)
         val notificationListener = isNotificationListenerGranted(context)
         val accessibility = isAccessibilityServiceEnabled(context)
 
@@ -86,11 +87,11 @@ object PermissionHelper {
                 buttonLabel = if (overlay) "Attivo" else "Concedi overlay"
             ),
             PermissionChecklistItem(
-                kind = PermissionKind.WRITE_SETTINGS,
-                title = "Ripristino luminosità adattiva",
-                description = "Permette di riattivare la luminosità adattiva di sistema subito dopo il blocco schermo notturno.",
-                granted = writeSettings,
-                buttonLabel = if (writeSettings) "Attivo" else "Consenti modifica impostazioni"
+                kind = PermissionKind.DO_NOT_DISTURB,
+                title = "Non disturbare nella fascia oraria",
+                description = "Di notte squillano solo i contatti Preferiti; sveglie e media restano udibili.",
+                granted = doNotDisturb,
+                buttonLabel = if (doNotDisturb) "Attivo" else "Consenti Non disturbare"
             ),
             PermissionChecklistItem(
                 kind = PermissionKind.NOTIFICATION_LISTENER,
@@ -146,7 +147,8 @@ object PermissionHelper {
 
     fun isOverlayGranted(context: Context): Boolean = Settings.canDrawOverlays(context)
 
-    fun isWriteSettingsGranted(context: Context): Boolean = Settings.System.canWrite(context)
+    fun isDoNotDisturbGranted(context: Context): Boolean =
+        context.getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
 
     fun isNotificationListenerGranted(context: Context): Boolean {
         if (NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)) {
@@ -218,10 +220,8 @@ object PermissionHelper {
                 }
             }
 
-            PermissionKind.WRITE_SETTINGS -> {
-                Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS).apply {
-                    data = Uri.parse("package:${context.packageName}")
-                }
+            PermissionKind.DO_NOT_DISTURB -> {
+                Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
             }
 
             PermissionKind.NOTIFICATION_LISTENER -> {

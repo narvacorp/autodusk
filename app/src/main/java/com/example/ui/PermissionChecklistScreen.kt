@@ -28,7 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.BatterySaver
-import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Info
@@ -456,7 +456,7 @@ private fun iconForPermission(kind: PermissionKind): ImageVector {
         PermissionKind.EXACT_ALARM -> Icons.Rounded.Alarm
         PermissionKind.BATTERY_OPTIMIZATION -> Icons.Rounded.BatterySaver
         PermissionKind.SYSTEM_OVERLAY -> Icons.Rounded.Layers
-        PermissionKind.WRITE_SETTINGS -> Icons.Rounded.BrightnessAuto
+        PermissionKind.DO_NOT_DISTURB -> Icons.Rounded.DoNotDisturbOn
         PermissionKind.NOTIFICATION_LISTENER -> Icons.Rounded.NotificationsActive
         PermissionKind.ACCESSIBILITY_SERVICE -> Icons.Rounded.AccessibilityNew
     }

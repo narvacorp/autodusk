@@ -32,10 +32,8 @@ class SleepAccessibilityService : AccessibilityService(), LockScreenDelegate {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val type = event?.eventType ?: return
-        if (
-            type == AccessibilityEvent.TYPE_TOUCH_INTERACTION_START ||
-            type == AccessibilityEvent.TYPE_VIEW_SCROLLED
-        ) {
+        // I tocchi semplici li rileva l'overlay: qui arrivano solo gli scorrimenti.
+        if (type == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
             SleepMonitorBus.notifyUserInteraction(System.currentTimeMillis())
         }
     }

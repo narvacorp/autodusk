@@ -292,6 +292,7 @@ fun NightGuardRootApp(
                     onSnoozeMinutesChange = viewModel::setSnoozeMinutes,
                     onToggleSilentFallback = viewModel::setSilentVideoFallbackEnabled,
                     onTogglePreFadePrompt = viewModel::setPreFadePromptEnabled,
+                    onToggleDnd = viewModel::setDndEnabled,
                     onTestFadeOut = viewModel::triggerTestFadeOut10s,
                     onSnoozeNow = viewModel::snoozeNow,
                     onCancelActiveFade = viewModel::notifyManualTouchInsideApp,

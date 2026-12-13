@@ -18,7 +18,6 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
-import android.provider.Settings
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -31,6 +30,7 @@ import com.example.permissions.PermissionHelper
 import com.example.scheduler.AlarmScheduler
 import com.example.state.MonitorPhase
 import com.example.state.SleepMonitorBus
+import com.example.timer.SleepTimer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +48,7 @@ import kotlin.math.roundToInt
 
 class SleepMonitorService : Service() {
 
-    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private lateinit var audioManager: AudioManager
     private lateinit var powerManager: PowerManager
@@ -64,14 +64,23 @@ class SleepMonitorService : Service() {
     @Volatile
     private var isMediaAudioActive = false
 
-    @Volatile
-    private var lastActivityTimestampMs = System.currentTimeMillis()
+    private val timer = SleepTimer(SystemClock.elapsedRealtime())
+    private var settingsLoaded = false
+    private var ignoreScreenOffUntilMs = 0L
+    private var mediaSilentSinceMs = 0L
+    private var heldFocus: AudioFocusRequest? = null
+    private val focusListener = AudioManager.OnAudioFocusChangeListener { }
 
-    @Volatile
-    private var snoozedUntilTimestampMs = 0L
+    /** Salvato su disco: se il processo muore a volume abbassato, al riavvio lo rimettiamo. */
+    private var savedMusicVolume: Int?
+        get() = volumePrefs.getInt(KEY_SAVED_VOLUME, -1).takeIf { it >= 0 }
+        set(value) {
+            val editor = volumePrefs.edit()
+            if (value == null) editor.remove(KEY_SAVED_VOLUME) else editor.putInt(KEY_SAVED_VOLUME, value)
+            editor.apply()
+        }
 
-    @Volatile
-    private var savedMusicVolume: Int? = null
+    private val volumePrefs by lazy { getSharedPreferences("volume_state", Context.MODE_PRIVATE) }
 
     private var fadeJob: Job? = null
     private var monitorLoopJob: Job? = null
@@ -84,13 +93,18 @@ class SleepMonitorService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
-                    cancelFadeAndRestore(reason = "Schermo spento")
+                    overlayController.removeAllOverlays()
+                    // Lo spegnimento provocato dal nostro blocco non conta come attività.
+                    if (SystemClock.elapsedRealtime() >= ignoreScreenOffUntilMs) {
+                        timer.onActivity(SystemClock.elapsedRealtime())
+                        if (fadeJob?.isActive == true) cancelFadeAndRestore("Schermo spento")
+                    }
                 }
 
                 Intent.ACTION_SCREEN_ON,
                 Intent.ACTION_USER_PRESENT -> {
                     isScreenInteractive = true
-                    lastActivityTimestampMs = System.currentTimeMillis()
+                    handleUserActivity("Schermo acceso")
                 }
             }
         }
@@ -104,7 +118,7 @@ class SleepMonitorService : Service() {
         overlayController = OverlayController(applicationContext)
 
         isScreenInteractive = powerManager.isInteractive
-        lastActivityTimestampMs = System.currentTimeMillis()
+        restoreVolumeIfSaved()
 
         startAsForeground(buildMonitorNotification("Monitoraggio attivo", "In attesa di inattività..."))
         registerScreenReceiver()
@@ -116,7 +130,7 @@ class SleepMonitorService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START_MONITORING, null -> {
-                lastActivityTimestampMs = System.currentTimeMillis()
+                timer.onActivity(SystemClock.elapsedRealtime())
                 SleepMonitorBus.updateState { it.copy(serviceRunning = true) }
             }
 
@@ -131,7 +145,11 @@ class SleepMonitorService : Service() {
             ACTION_STOP_SERVICE -> {
                 serviceScope.launch {
                     val app = applicationContext as? NightGuardApp
-                    app?.settingsRepository?.setManualMonitoringActive(false)
+                    app?.settingsRepository?.let { repository ->
+                        val settings = repository.settingsFlow.first()
+                        repository.setStoppedUntil(AlarmScheduler.stopUntilMillis(settings))
+                        repository.setManualMonitoringActive(false)
+                    }
                     cancelFadeAndRestore("Monitoraggio fermato")
                     stopSelf()
                 }
@@ -151,6 +169,8 @@ class SleepMonitorService : Service() {
         fadeJob?.cancel()
         restoreVolumeIfSaved()
         overlayController.removeAllOverlays()
+        overlayController.removeTouchSentinel()
+        releaseAudioFocus()
         dismissPreFadeNotification()
         unregisterAudioMonitoring()
         unregisterScreenReceiver()
@@ -169,31 +189,18 @@ class SleepMonitorService : Service() {
     }
 
     private fun startAsForeground(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            try {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(
                     NOTIFICATION_ID_MONITOR,
                     notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_HEALTH or
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 )
-            } catch (_: Throwable) {
-                try {
-                    startForeground(
-                        NOTIFICATION_ID_MONITOR,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                    )
-                } catch (_: Throwable) {
-                    stopSelf()
-                }
-            }
-        } else {
-            try {
+            } else {
                 startForeground(NOTIFICATION_ID_MONITOR, notification)
-            } catch (_: Throwable) {
-                stopSelf()
             }
+        } catch (_: Throwable) {
+            stopSelf()
         }
     }
 
@@ -203,19 +210,13 @@ class SleepMonitorService : Service() {
         serviceScope.launch {
             app.settingsRepository.settingsFlow.collect { settings ->
                 currentSettings = settings
+                settingsLoaded = true
             }
         }
 
         serviceScope.launch {
-            SleepMonitorBus.userInteractionEvents.collect { timestamp ->
-                lastActivityTimestampMs = timestamp
-                snoozedUntilTimestampMs = 0L
-                if (fadeJob?.isActive == true) {
-                    cancelFadeAndRestore("Tocco rilevato")
-                } else {
-                    overlayController.removePreFadeBanner()
-                    dismissPreFadeNotification()
-                }
+            SleepMonitorBus.userInteractionEvents.collect {
+                handleUserActivity("Tocco rilevato")
             }
         }
     }
@@ -256,7 +257,7 @@ class SleepMonitorService : Service() {
             audioManager.registerAudioPlaybackCallback(callback, null)
             updateMediaAudioState(audioManager.activePlaybackConfigurations)
         } else {
-            isMediaAudioActive = audioManager.isMusicActive
+            setMediaActive(audioManager.isMusicActive)
         }
     }
 
@@ -269,14 +270,24 @@ class SleepMonitorService : Service() {
 
     private fun updateMediaAudioState(configs: List<AudioPlaybackConfiguration>) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            isMediaAudioActive = audioManager.isMusicActive
+            setMediaActive(audioManager.isMusicActive)
             return
         }
         val mediaActive = configs.any { config ->
             val usage = config.audioAttributes.usage
             usage == AudioAttributes.USAGE_MEDIA || usage == AudioAttributes.USAGE_UNKNOWN
         }
-        isMediaAudioActive = mediaActive || audioManager.isMusicActive
+        setMediaActive(mediaActive || audioManager.isMusicActive)
+    }
+
+    /** Audio che riparte dopo un silenzio lungo: il conto ricomincia da capo. */
+    private fun setMediaActive(active: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (active && !isMediaAudioActive && now - mediaSilentSinceMs > NEW_PLAYBACK_GAP_MS) {
+            timer.onActivity(now)
+        }
+        if (!active && isMediaAudioActive) mediaSilentSinceMs = now
+        isMediaAudioActive = active
     }
 
     private fun startMonitorTicker() {
@@ -286,88 +297,80 @@ class SleepMonitorService : Service() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     updateMediaAudioState(audioManager.activePlaybackConfigurations)
                 } else {
-                    isMediaAudioActive = audioManager.isMusicActive
+                    setMediaActive(audioManager.isMusicActive)
                 }
                 isScreenInteractive = powerManager.isInteractive
 
+                if (isScreenInteractive) {
+                    overlayController.ensureTouchSentinel { SleepMonitorBus.notifyUserInteraction() }
+                }
+
                 if (fadeJob?.isActive != true) {
                     evaluateIdleCountdown()
+                } else if (isInCall()) {
+                    cancelFadeAndRestore("Chiamata in arrivo")
                 }
                 delay(1000L)
             }
         }
     }
 
-    private fun evaluateIdleCountdown() {
-        val settings = currentSettings
-        if (!isScreenInteractive) {
-            overlayController.removePreFadeBanner()
-            dismissPreFadeNotification()
-            SleepMonitorBus.updateState {
-                it.copy(
-                    serviceRunning = true,
-                    phase = MonitorPhase.ARMED_IDLE,
-                    isMediaAudioActive = isMediaAudioActive,
-                    isScreenInteractive = false,
-                    remainingSeconds = null,
-                    totalTargetSeconds = null,
-                    fadeProgress = 0f,
-                    preFadeRemainingSeconds = null
-                )
-            }
-            updateMonitorNotification(
-                title = "NightGuard in guardia",
-                text = "Schermo spento • Resta attivo fino a fine fascia"
+    private fun isInCall(): Boolean = audioManager.mode != AudioManager.MODE_NORMAL
+
+    private fun showIdle(title: String, text: String) {
+        overlayController.removePreFadeBanner()
+        dismissPreFadeNotification()
+        SleepMonitorBus.updateState {
+            it.copy(
+                serviceRunning = true,
+                phase = MonitorPhase.ARMED_IDLE,
+                isMediaAudioActive = isMediaAudioActive,
+                isScreenInteractive = isScreenInteractive,
+                remainingSeconds = null,
+                totalTargetSeconds = null,
+                fadeProgress = 0f,
+                preFadeRemainingSeconds = null
             )
+        }
+        updateMonitorNotification(title = title, text = text)
+    }
+
+    private fun evaluateIdleCountdown() {
+        if (!settingsLoaded) return
+        val settings = currentSettings
+        if (!AlarmScheduler.shouldBeArmed(settings)) {
+            stopSelf()
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+
+        if (isInCall()) {
+            timer.onActivity(now)
+            showIdle("Chiamata in corso", "Il timer riparte a fine chiamata")
             return
         }
 
         val targetSeconds: Int? = when {
             isMediaAudioActive -> settings.inactivityMinutes * 60
-            settings.silentVideoFallbackEnabled -> (settings.inactivityMinutes + SILENT_FALLBACK_EXTRA_MINUTES) * 60
+            isScreenInteractive && settings.silentVideoFallbackEnabled ->
+                (settings.inactivityMinutes + SILENT_FALLBACK_EXTRA_MINUTES) * 60
             else -> null
         }
 
         if (targetSeconds == null) {
-            overlayController.removePreFadeBanner()
-            dismissPreFadeNotification()
-            SleepMonitorBus.updateState {
-                it.copy(
-                    serviceRunning = true,
-                    phase = MonitorPhase.ARMED_IDLE,
-                    isMediaAudioActive = false,
-                    isScreenInteractive = true,
-                    remainingSeconds = null,
-                    totalTargetSeconds = null,
-                    fadeProgress = 0f,
-                    preFadeRemainingSeconds = null
-                )
-            }
-            updateMonitorNotification(
-                title = "NightGuard in attesa",
-                text = "Nessuna riproduzione audio rilevata"
-            )
+            showIdle("NightGuard in attesa", "Nessuna riproduzione audio rilevata")
             return
         }
 
-        val now = System.currentTimeMillis()
-        val elapsedSinceActivitySec = ((now - lastActivityTimestampMs) / 1000L).coerceAtLeast(0L).toInt()
-        val baseRemaining = (targetSeconds - elapsedSinceActivitySec).coerceAtLeast(0)
-        val snoozeRemaining = ((snoozedUntilTimestampMs - now) / 1000L).coerceAtLeast(0L).toInt()
-        val remainingSeconds = maxOf(baseRemaining, snoozeRemaining)
+        val remainingSeconds = timer.remainingSeconds(now, targetSeconds)
 
         if (remainingSeconds <= 0) {
-            overlayController.removePreFadeBanner()
-            dismissPreFadeNotification()
-            startFadeOutSequence(
-                durationSeconds = settings.fadeDurationSeconds,
-                isTest = false
-            )
+            startFadeOutSequence(durationSeconds = settings.fadeDurationSeconds, isTest = false)
             return
         }
 
         val preFadeWindow = PRE_FADE_PROMPT_SECONDS.coerceAtMost((targetSeconds / 3).coerceAtLeast(5))
-        if (settings.preFadePromptEnabled && remainingSeconds <= preFadeWindow) {
+        if (settings.preFadePromptEnabled && isScreenInteractive && remainingSeconds <= preFadeWindow) {
             SleepMonitorBus.updateState {
                 it.copy(
                     serviceRunning = true,
@@ -398,7 +401,7 @@ class SleepMonitorService : Service() {
                     serviceRunning = true,
                     phase = MonitorPhase.COUNTING_DOWN,
                     isMediaAudioActive = isMediaAudioActive,
-                    isScreenInteractive = true,
+                    isScreenInteractive = isScreenInteractive,
                     remainingSeconds = remainingSeconds,
                     totalTargetSeconds = targetSeconds,
                     fadeProgress = 0f,
@@ -435,8 +438,9 @@ class SleepMonitorService : Service() {
                 acquire((durationSeconds * 1000L) + 10_000L)
             }
 
-            val originalVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
-            savedMusicVolume = originalVolume
+            val startVolume = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            // Se un fade precedente ha lasciato il volume a zero, il valore da rimettere è quello salvato.
+            if (savedMusicVolume == null) savedMusicVolume = startVolume
 
             val steps = (durationSeconds * 4).coerceAtLeast(10)
             val stepDelayMs = (durationSeconds * 1000L) / steps
@@ -445,7 +449,7 @@ class SleepMonitorService : Service() {
             try {
                 for (step in 1..steps) {
                     val progress = step.toFloat() / steps.toFloat()
-                    val targetVolume = (originalVolume * (1f - progress)).roundToInt().coerceAtLeast(0)
+                    val targetVolume = (startVolume * (1f - progress)).roundToInt().coerceAtLeast(0)
 
                     setMusicVolumeSafely(targetVolume)
                     overlayController.updateFadeProgress(progress)
@@ -471,14 +475,13 @@ class SleepMonitorService : Service() {
                 }
 
                 completedNormally = true
-                executePauseAndLockSequence(originalVolume, isTest)
+                executePauseAndLockSequence(isTest)
             } catch (e: CancellationException) {
                 throw e
             } finally {
                 if (!completedNormally) {
                     restoreVolumeIfSaved()
                     overlayController.removeDimmerOverlay()
-                    restoreAdaptiveBrightnessSafely()
                 }
                 if (wakeLock.isHeld) {
                     runCatching { wakeLock.release() }
@@ -488,29 +491,43 @@ class SleepMonitorService : Service() {
         }
     }
 
-    private suspend fun executePauseAndLockSequence(originalVolume: Int, isTest: Boolean) {
-        pauseActiveMediaSessions()
-        dispatchMediaPauseKeyEvent()
-        requestAndReleaseTransientAudioFocus()
+    private suspend fun executePauseAndLockSequence(isTest: Boolean) {
+        var stillPlaying = false
+        var locked = false
+        var lockAttempted = false
 
-        // Lock screen while dark veil is still active to avoid any bright flash
-        val locked = SleepMonitorBus.requestScreenLock()
-        delay(350L)
+        // L'anteprima mostra solo volume e velo: niente pausa, niente blocco.
+        if (!isTest) {
+            pauseActiveMediaSessions()
+            dispatchMediaPauseKeyEvent()
+            holdAudioFocus()
+            delay(PAUSE_CHECK_MS)
+            stillPlaying = audioManager.isMusicActive
 
-        // Restore original volume, remove overlay, and re-enable adaptive brightness
-        setMusicVolumeSafely(originalVolume)
-        savedMusicVolume = null
-        overlayController.removeDimmerOverlay()
-        restoreAdaptiveBrightnessSafely()
-
-        val timeText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-        val statusSummary = buildString {
-            append(if (isTest) "Test completato alle $timeText" else "Blocco notturno eseguito alle $timeText")
-            if (!locked) append(" (Accessibilità non attiva per il blocco schermo)")
+            if (powerManager.isInteractive) {
+                lockAttempted = true
+                ignoreScreenOffUntilMs = SystemClock.elapsedRealtime() + OWN_LOCK_IGNORE_MS
+                locked = SleepMonitorBus.requestScreenLock()
+                delay(350L)
+            }
         }
 
-        lastActivityTimestampMs = System.currentTimeMillis()
-        snoozedUntilTimestampMs = 0L
+        // Se il player ha ignorato la pausa il volume resta a zero finché non torni.
+        if (!stillPlaying) restoreVolumeIfSaved()
+        overlayController.removeDimmerOverlay()
+
+        val timeText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        val statusSummary = if (isTest) {
+            "Anteprima completata alle $timeText"
+        } else {
+            buildString {
+                append(if (stillPlaying) "Il player ignora la pausa: volume a zero" else "Riproduzione in pausa")
+                if (lockAttempted) append(if (locked) " • schermo bloccato" else " • blocco non riuscito")
+                append(" alle $timeText")
+            }
+        }
+
+        timer.reset(SystemClock.elapsedRealtime())
 
         SleepMonitorBus.updateState {
             it.copy(
@@ -523,17 +540,10 @@ class SleepMonitorService : Service() {
             )
         }
 
-        val settings = currentSettings
-        val shouldKeepRunning = settings.manualMonitoringActive ||
-            (settings.scheduleEnabled && AlarmScheduler.isCurrentlyInsideWindow(settings))
-
-        if (isTest && !shouldKeepRunning) {
+        if (isTest && !AlarmScheduler.shouldBeArmed(currentSettings)) {
             stopSelf()
         } else {
-            updateMonitorNotification(
-                title = "Riproduzione in pausa • Schermo bloccato",
-                text = "Resto attivo fino a fine fascia oraria"
-            )
+            updateMonitorNotification(title = statusSummary, text = "Resto attivo fino a fine fascia oraria")
         }
     }
 
@@ -567,52 +577,68 @@ class SleepMonitorService : Service() {
         }
     }
 
-    private suspend fun requestAndReleaseTransientAudioFocus() {
-        val listener = AudioManager.OnAudioFocusChangeListener { }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                        .build()
-                )
-                .setAcceptsDelayedFocusGain(false)
-                .setOnAudioFocusChangeListener(listener)
-                .build()
-            try {
+    /** Tenuto finché l'utente non torna: così il player non riparte da solo. */
+    private fun holdAudioFocus() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                            .build()
+                    )
+                    .setOnAudioFocusChangeListener(focusListener)
+                    .build()
                 audioManager.requestAudioFocus(request)
-                delay(350L)
-            } finally {
-                audioManager.abandonAudioFocusRequest(request)
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            try {
+                heldFocus = request
+            } else {
+                @Suppress("DEPRECATION")
                 audioManager.requestAudioFocus(
-                    listener,
+                    focusListener,
                     AudioManager.STREAM_MUSIC,
                     AudioManager.AUDIOFOCUS_GAIN
                 )
-                delay(350L)
-            } finally {
-                @Suppress("DEPRECATION")
-                audioManager.abandonAudioFocus(listener)
             }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseAudioFocus() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                heldFocus?.let { audioManager.abandonAudioFocusRequest(it) }
+                heldFocus = null
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(focusListener)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun handleUserActivity(reason: String) {
+        timer.onActivity(SystemClock.elapsedRealtime())
+        releaseAudioFocus()
+        if (fadeJob?.isActive == true) {
+            cancelFadeAndRestore(reason)
+        } else {
+            restoreVolumeIfSaved()
+            overlayController.removePreFadeBanner()
+            dismissPreFadeNotification()
         }
     }
 
     private fun handleSnooze() {
         val snoozeMins = currentSettings.snoozeMinutes
-        val now = System.currentTimeMillis()
-        lastActivityTimestampMs = now
-        snoozedUntilTimestampMs = now + snoozeMins * 60_000L
+        timer.snooze(SystemClock.elapsedRealtime(), snoozeMins)
+        releaseAudioFocus()
         cancelFadeAndRestore("Rinviato di $snoozeMins minuti")
     }
 
     private fun handleUserStillWatching() {
-        lastActivityTimestampMs = System.currentTimeMillis()
-        snoozedUntilTimestampMs = 0L
+        timer.reset(SystemClock.elapsedRealtime())
+        releaseAudioFocus()
         cancelFadeAndRestore("Utente ancora attivo")
     }
 
@@ -625,11 +651,8 @@ class SleepMonitorService : Service() {
 
         val wasTest = isTestRunning
         isTestRunning = false
-        val settings = currentSettings
-        val shouldKeepRunning = settings.manualMonitoringActive ||
-            (settings.scheduleEnabled && AlarmScheduler.isCurrentlyInsideWindow(settings))
 
-        if (wasTest && !shouldKeepRunning) {
+        if (wasTest && !AlarmScheduler.shouldBeArmed(currentSettings)) {
             stopSelf()
             return
         }
@@ -661,19 +684,6 @@ class SleepMonitorService : Service() {
                 volume.coerceIn(0, max),
                 0
             )
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun restoreAdaptiveBrightnessSafely() {
-        try {
-            if (Settings.System.canWrite(this)) {
-                Settings.System.putInt(
-                    contentResolver,
-                    Settings.System.SCREEN_BRIGHTNESS_MODE,
-                    Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
-                )
-            }
         } catch (_: Exception) {
         }
     }
@@ -777,11 +787,13 @@ class SleepMonitorService : Service() {
 
         private const val NOTIFICATION_ID_MONITOR = 2001
         private const val NOTIFICATION_ID_PRE_FADE = 2002
-        private const val MAX_OVERLAY_ALPHA = 0.92f
+        private const val KEY_SAVED_VOLUME = "saved_music_volume"
+        private const val NEW_PLAYBACK_GAP_MS = 60_000L
+        private const val PAUSE_CHECK_MS = 1_500L
+        private const val OWN_LOCK_IGNORE_MS = 5_000L
         private const val SILENT_FALLBACK_EXTRA_MINUTES = 5
         private const val PRE_FADE_PROMPT_SECONDS = 15
         private const val TEST_FADE_DURATION_SECONDS = 10
-        private const val SNOOZE_DURATION_MS = 10 * 60 * 1000L
 
         fun start(context: Context, action: String = ACTION_START_MONITORING) {
             val intent = Intent(context, SleepMonitorService::class.java).apply {

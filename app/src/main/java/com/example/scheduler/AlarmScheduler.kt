@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.example.data.SleepSettings
+import com.example.dnd.DndController
 import com.example.service.SleepMonitorService
 import java.util.Calendar
 
@@ -32,6 +33,19 @@ object AlarmScheduler {
         }
     }
 
+    fun shouldBeArmed(settings: SleepSettings, now: Calendar = Calendar.getInstance()): Boolean {
+        if (settings.manualMonitoringActive) return true
+        return settings.scheduleEnabled &&
+            isCurrentlyInsideWindow(settings, now) &&
+            now.timeInMillis >= settings.stoppedUntilMs
+    }
+
+    /** Scadenza da salvare quando l'utente ferma tutto: la fine della fascia in corso. */
+    fun stopUntilMillis(settings: SleepSettings, now: Calendar = Calendar.getInstance()): Long {
+        if (!settings.scheduleEnabled || !isCurrentlyInsideWindow(settings, now)) return 0L
+        return computeNextTriggerMillis(settings.endHour, settings.endMinute, now)
+    }
+
     fun computeNextTriggerMillis(
         targetHour: Int,
         targetMinute: Int,
@@ -51,31 +65,10 @@ object AlarmScheduler {
 
     fun syncSchedule(context: Context, settings: SleepSettings) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        cancelAlarms(context, alarmManager)
+        rescheduleNextOccurrenceOnly(context, settings)
+        DndController.apply(context, settings)
 
-        if (!settings.scheduleEnabled) {
-            if (!settings.manualMonitoringActive) {
-                SleepMonitorService.stop(context)
-            }
-            return
-        }
-
-        val now = Calendar.getInstance()
-        val nextStart = computeNextTriggerMillis(settings.startHour, settings.startMinute, now)
-        val nextStop = computeNextTriggerMillis(settings.endHour, settings.endMinute, now)
-
-        scheduleExactOrFallback(
-            alarmManager = alarmManager,
-            triggerAtMillis = nextStart,
-            pendingIntent = buildAlarmPendingIntent(context, ACTION_START_WINDOW, REQUEST_CODE_START)
-        )
-        scheduleExactOrFallback(
-            alarmManager = alarmManager,
-            triggerAtMillis = nextStop,
-            pendingIntent = buildAlarmPendingIntent(context, ACTION_STOP_WINDOW, REQUEST_CODE_STOP)
-        )
-
-        if (isCurrentlyInsideWindow(settings, now) || settings.manualMonitoringActive) {
+        if (shouldBeArmed(settings)) {
             SleepMonitorService.start(context, SleepMonitorService.ACTION_START_MONITORING)
         } else {
             SleepMonitorService.stop(context)

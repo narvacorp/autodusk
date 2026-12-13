@@ -116,6 +116,7 @@ fun DashboardScreen(
     onSnoozeMinutesChange: (Int) -> Unit,
     onToggleSilentFallback: (Boolean) -> Unit,
     onTogglePreFadePrompt: (Boolean) -> Unit,
+    onToggleDnd: (Boolean) -> Unit,
     onTestFadeOut: () -> Unit,
     onSnoozeNow: () -> Unit,
     onCancelActiveFade: () -> Unit,
@@ -170,6 +171,8 @@ fun DashboardScreen(
                     endMinute = settings.endMinute,
                     insideWindowNow = AlarmScheduler.isCurrentlyInsideWindow(settings),
                     onToggleSchedule = onToggleSchedule,
+                    dndEnabled = settings.dndEnabled,
+                    onToggleDnd = onToggleDnd,
                     onClickStart = { editingTimeTarget = EditingTimeTarget.START },
                     onClickEnd = { editingTimeTarget = EditingTimeTarget.END }
                 )
@@ -445,7 +448,7 @@ private fun HeroStatusCard(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = if (runtime.accessibilityConnected) {
-                                        "Touch tracking OK"
+                                        "Scorrimenti rilevati"
                                     } else {
                                         "Accessibilità spenta"
                                     },
@@ -641,6 +644,8 @@ private fun ScheduleWindowCard(
     endMinute: Int,
     insideWindowNow: Boolean,
     onToggleSchedule: (Boolean) -> Unit,
+    dndEnabled: Boolean,
+    onToggleDnd: (Boolean) -> Unit,
     onClickStart: () -> Unit,
     onClickEnd: () -> Unit
 ) {
@@ -684,7 +689,7 @@ private fun ScheduleWindowCard(
                                 !scheduleEnabled -> "Programmazione disattivata • Tocca gli orari per modificare"
                                 insideWindowNow -> "Attiva ora • Tocca inizio o fine per personalizzare"
                                 crossesMidnight -> "Attraversa la mezzanotte • Tocca gli orari per modificare"
-                                else -> "Allarmi esatti attivi • Tocca gli orari per modificare"
+                                else -> "Programmata • Tocca gli orari per modificare"
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (scheduleEnabled && insideWindowNow) EmeraldOk else TextSecondary
@@ -725,6 +730,37 @@ private fun ScheduleWindowCard(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("end_time_button")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Non disturbare nella fascia",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "Chiamano solo i contatti Preferiti",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary
+                    )
+                }
+                Switch(
+                    checked = dndEnabled,
+                    enabled = scheduleEnabled,
+                    onCheckedChange = onToggleDnd,
+                    modifier = Modifier.testTag("dnd_toggle"),
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = OledBlack,
+                        checkedTrackColor = LunarIndigo,
+                        uncheckedThumbColor = TextSecondary,
+                        uncheckedTrackColor = SurfaceHigh
+                    )
                 )
             }
         }
@@ -918,7 +954,7 @@ private fun TimersAndBehaviorCard(
                     }
                 }
                 Text(
-                    text = "Riduce volume e luminosità fino al 92%; dopo il blocco schermo ripristina luminosità adattiva e volume originale.",
+                    text = "Abbassa il volume e stende un velo scuro; dopo la pausa rimette il volume. Il test è solo un'anteprima: non mette in pausa e non blocca.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )

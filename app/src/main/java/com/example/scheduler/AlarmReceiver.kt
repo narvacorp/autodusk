@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.example.NightGuardApp
+import com.example.dnd.DndController
 import com.example.service.SleepMonitorService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,9 +21,11 @@ class AlarmReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 val settings = app?.settingsRepository?.settingsFlow?.first()
+                if (settings == null) return@launch
+                DndController.apply(context, settings)
                 when (action) {
                     AlarmScheduler.ACTION_START_WINDOW -> {
-                        if (settings?.scheduleEnabled == true) {
+                        if (AlarmScheduler.shouldBeArmed(settings)) {
                             SleepMonitorService.start(
                                 context,
                                 SleepMonitorService.ACTION_START_MONITORING
@@ -31,14 +34,12 @@ class AlarmReceiver : BroadcastReceiver() {
                     }
 
                     AlarmScheduler.ACTION_STOP_WINDOW -> {
-                        if (settings?.manualMonitoringActive != true) {
+                        if (!settings.manualMonitoringActive) {
                             SleepMonitorService.stop(context)
                         }
                     }
                 }
-                if (settings != null) {
-                    AlarmScheduler.rescheduleNextOccurrenceOnly(context, settings)
-                }
+                AlarmScheduler.rescheduleNextOccurrenceOnly(context, settings)
             } finally {
                 pendingResult.finish()
             }
