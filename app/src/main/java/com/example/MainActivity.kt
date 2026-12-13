@@ -79,6 +79,9 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.alarm.AlarmScreen
 import com.example.alarm.WakeAlarmScheduler
+import com.example.alarm.WakeAlarmService
+import com.example.state.MonitorPhase
+import com.example.state.SleepMonitorBus
 import com.example.permissions.PermissionChecklistItem
 import com.example.permissions.PermissionHelper
 import com.example.permissions.PermissionKind
@@ -110,7 +113,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // L'utente è qui: se un fade aveva lasciato il volume a zero, lo rimettiamo.
-        SavedVolume.restore(this)
+        // Durante un fade ci pensa il servizio, altrimenti il valore originale andrebbe perso.
+        val phase = SleepMonitorBus.runtimeState.value.phase
+        if (phase != MonitorPhase.FADING_OUT && phase != MonitorPhase.TESTING_FADE) {
+            SavedVolume.restore(this)
+        }
+        WakeAlarmService.restorePendingVolume(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

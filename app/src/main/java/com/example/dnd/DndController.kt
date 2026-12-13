@@ -14,6 +14,7 @@ object DndController {
 
     private const val PREFS = "dnd_state"
     private const val KEY_ACTIVE = "active_by_app"
+    private const val KEY_PENDING = "activation_pending"
 
     @Synchronized
     fun apply(context: Context, settings: SleepSettings) {
@@ -27,20 +28,22 @@ object DndController {
 
         try {
             if (wanted && !active) enable(manager, prefs)
-            else if (!wanted && active) disable(manager, prefs)
+            else if (!wanted && (active || prefs.getBoolean(KEY_PENDING, false))) disable(manager, prefs)
         } catch (_: SecurityException) {
             // permesso revocato tra il controllo e la chiamata
         }
     }
 
     private fun enable(manager: NotificationManager, prefs: android.content.SharedPreferences) {
-        if (Build.VERSION.SDK_INT < 35 &&
+        // Un'attivazione interrotta a metà si riprende senza risalvare la politica.
+        val resuming = prefs.getBoolean(KEY_PENDING, false)
+        if (!resuming && Build.VERSION.SDK_INT < 35 &&
             manager.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
         ) return
 
         // Da Android 15 le modifiche creano una regola propria dell'app: non c'è
         // una politica globale da salvare e rimettere.
-        if (Build.VERSION.SDK_INT < 35) {
+        if (!resuming && Build.VERSION.SDK_INT < 35) {
             val old = manager.notificationPolicy
             prefs.edit()
                 .putInt("categories", old.priorityCategories)
@@ -55,13 +58,14 @@ object DndController {
                 NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS or
                 NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA
         }
-        prefs.edit().putBoolean(KEY_ACTIVE, true).commit()
+        prefs.edit().putBoolean(KEY_PENDING, true).commit()
         manager.notificationPolicy = NotificationManager.Policy(
             categories,
             NotificationManager.Policy.PRIORITY_SENDERS_STARRED,
             NotificationManager.Policy.PRIORITY_SENDERS_STARRED
         )
         manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        prefs.edit().putBoolean(KEY_ACTIVE, true).putBoolean(KEY_PENDING, false).commit()
     }
 
     private fun disable(manager: NotificationManager, prefs: android.content.SharedPreferences) {
@@ -75,6 +79,6 @@ object DndController {
             )
         }
         if (!changedByUser) manager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
-        prefs.edit().putBoolean(KEY_ACTIVE, false).commit()
+        prefs.edit().putBoolean(KEY_ACTIVE, false).putBoolean(KEY_PENDING, false).commit()
     }
 }

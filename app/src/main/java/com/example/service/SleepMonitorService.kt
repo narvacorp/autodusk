@@ -354,6 +354,11 @@ class SleepMonitorService : Service() {
         if (!settingsLoaded) return
         val settings = currentSettings
         if (!AlarmScheduler.shouldBeArmed(settings)) {
+            if (SavedVolume.isWaiting(this)) {
+                showIdle("Volume a zero", "Lo rimetto appena la riproduzione si ferma")
+                return
+            }
+            SavedVolume.restoreIfSilent(this)
             stopSelf()
             return
         }

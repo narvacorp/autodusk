@@ -35,7 +35,9 @@ class AlarmReceiver : BroadcastReceiver() {
 
                     // Uno stop in ritardo non deve spegnere una fascia già ripartita.
                     AlarmScheduler.ACTION_STOP_WINDOW -> {
-                        if (!AlarmScheduler.shouldBeArmed(settings)) {
+                        // Con il volume ancora a zero e il player attivo, il servizio
+                        // resta acceso e si chiude da solo appena può rimetterlo.
+                        if (!AlarmScheduler.shouldBeArmed(settings) && !SavedVolume.isWaiting(context)) {
                             SleepMonitorService.stop(context)
                             SavedVolume.restoreIfSilent(context)
                         }

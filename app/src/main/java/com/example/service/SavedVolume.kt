@@ -19,6 +19,10 @@ object SavedVolume {
         editor.commit()
     }
 
+    fun isWaiting(context: Context): Boolean =
+        get(context) != null &&
+            context.getSystemService(AudioManager::class.java)?.isMusicActive == true
+
     /** Ripristino automatico: mai mentre qualcosa sta ancora suonando. */
     fun restoreIfSilent(context: Context) {
         val audio = context.getSystemService(AudioManager::class.java) ?: return

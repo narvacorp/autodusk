@@ -86,23 +86,12 @@ class WakeAlarmService : Service() {
         val current = manager.getStreamVolume(AudioManager.STREAM_ALARM)
         val minimum = manager.getStreamMaxVolume(AudioManager.STREAM_ALARM) / 2
         if (current >= minimum) return
+        val store = WakeAlarmStore(this)
+        if (store.previousAlarmVolume == null) store.previousAlarmVolume = current
         try {
             manager.setStreamVolume(AudioManager.STREAM_ALARM, minimum, 0)
-            val store = WakeAlarmStore(this)
-            if (store.previousAlarmVolume == null) store.previousAlarmVolume = current
         } catch (error: SecurityException) {
             Log.w("WakeAlarmService", "Volume sveglia non modificabile", error)
-        }
-    }
-
-    private fun restoreAlarmVolume() {
-        val store = WakeAlarmStore(this)
-        val previous = store.previousAlarmVolume ?: return
-        try {
-            getSystemService(AudioManager::class.java)?.setStreamVolume(AudioManager.STREAM_ALARM, previous, 0)
-            store.previousAlarmVolume = null
-        } catch (error: SecurityException) {
-            Log.w("WakeAlarmService", "Volume sveglia non ripristinato", error)
         }
     }
 
@@ -174,7 +163,7 @@ class WakeAlarmService : Service() {
         handler.removeCallbacks(timeout)
         audio?.release()
         audio = null
-        restoreAlarmVolume()
+        restoreVolume(this)
         vibrating?.cancel()
         vibrating = null
         wakeLock?.let { if (it.isHeld) it.release() }
@@ -194,6 +183,25 @@ class WakeAlarmService : Service() {
         private const val MAX_RING_MILLIS = 10 * 60_000L
         private const val ACTION_DISMISS = "com.example.alarm.DISMISS"
         private const val ACTION_SNOOZE = "com.example.alarm.SNOOZE"
+
+        /** Recupero dopo una morte del processo: solo se la sveglia non sta suonando. */
+        fun restorePendingVolume(context: Context) {
+            if (!WakeAlarmState.ringing.value) restoreVolume(context)
+        }
+
+        private fun restoreVolume(context: Context) {
+            val store = WakeAlarmStore(context)
+            val previous = store.previousAlarmVolume ?: return
+            val manager = context.getSystemService(AudioManager::class.java) ?: return
+            try {
+                manager.setStreamVolume(AudioManager.STREAM_ALARM, previous, 0)
+                if (manager.getStreamVolume(AudioManager.STREAM_ALARM) == previous) {
+                    store.previousAlarmVolume = null
+                }
+            } catch (error: SecurityException) {
+                Log.w("WakeAlarmService", "Volume sveglia non ripristinato", error)
+            }
+        }
 
         fun createChannel(context: Context) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
