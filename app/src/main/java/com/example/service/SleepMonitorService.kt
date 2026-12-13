@@ -560,7 +560,15 @@ class SleepMonitorService : Service() {
             dispatchMediaPauseKeyEvent()
             holdAudioFocus()
             delay(PAUSE_CHECK_MS)
+            // Alcuni telefoni segnalano l'audio come attivo per qualche secondo dopo la pausa:
+            // diamo tempo prima di concludere che il player l'ha ignorata.
             stillPlaying = isStillPlaying()
+            var waitedMs = 0L
+            while (stillPlaying && waitedMs < PAUSE_GRACE_MS && !isInCall()) {
+                delay(PAUSE_POLL_MS)
+                waitedMs += PAUSE_POLL_MS
+                stillPlaying = isStillPlaying()
+            }
 
             if (isInCall() || WakeAlarmState.ringing.value) {
                 cancelFadeAndRestore("Chiamata o sveglia in corso")
@@ -879,6 +887,8 @@ class SleepMonitorService : Service() {
         private const val NOTIFICATION_ID_PRE_FADE = 2002
         private const val NEW_PLAYBACK_GAP_MS = 60_000L
         private const val PAUSE_CHECK_MS = 1_500L
+        private const val PAUSE_GRACE_MS = 6_000L
+        private const val PAUSE_POLL_MS = 500L
         private const val IDLE_TICK_MS = 5_000L
         private const val OWN_LOCK_IGNORE_MS = 5_000L
         private const val SILENT_FALLBACK_EXTRA_MINUTES = 5
