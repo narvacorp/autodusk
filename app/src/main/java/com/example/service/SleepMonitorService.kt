@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class SleepMonitorService : Service() {
@@ -71,6 +72,10 @@ class SleepMonitorService : Service() {
     private var ignoreScreenOffUntilMs = 0L
     private var mediaSilentSinceMs = 0L
     private var heldFocus: AudioFocusRequest? = null
+    private var postedNotificationKey: String? = null
+    private var postedDeadlineMs = 0L
+    // All'avvio vale true: un avviso lasciato da un processo morto va tolto.
+    private var preFadeNotificationShown = true
     private val focusListener = AudioManager.OnAudioFocusChangeListener { }
 
     /** Salvato su disco: se il processo muore a volume abbassato, al riavvio lo rimettiamo. */
@@ -90,6 +95,7 @@ class SleepMonitorService : Service() {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
                     overlayController.removeAllOverlays()
+                    dismissPreFadeNotification()
                     // Lo spegnimento provocato dal nostro blocco non conta come attività.
                     if (SystemClock.elapsedRealtime() >= ignoreScreenOffUntilMs) {
                         timer.onActivity(SystemClock.elapsedRealtime())
@@ -327,7 +333,7 @@ class SleepMonitorService : Service() {
                 } else if (isInCall() && !isPhoneRinging()) {
                     cancelFadeAndRestore("Chiamata in corso")
                 }
-                delay(1000L)
+                delay(if (!isScreenInteractive && !isMediaAudioActive) IDLE_TICK_MS else 1000L)
             }
         }
     }
@@ -448,8 +454,9 @@ class SleepMonitorService : Service() {
             }
             val modeLabel = if (isMediaAudioActive) "Media attivi" else "Fallback video muti"
             updateMonitorNotification(
-                title = "$modeLabel • Fade-out tra ${formatDuration(remainingSeconds)}",
-                text = "Tocca lo schermo per azzerare il timer"
+                title = "$modeLabel • conto alla rovescia",
+                text = "Tocca lo schermo per azzerare il timer",
+                countDownToMs = System.currentTimeMillis() + remainingSeconds * 1000L
             )
         }
     }
@@ -757,14 +764,27 @@ class SleepMonitorService : Service() {
         }
     }
 
-    private fun updateMonitorNotification(title: String, text: String) {
+    /**
+     * Riscrivere la notifica ogni secondo sveglia anche l'interfaccia di sistema: la ripubblichiamo
+     * solo quando cambia. Il conto alla rovescia lo disegna il sistema da solo ([countDownToMs]).
+     */
+    private fun updateMonitorNotification(title: String, text: String, countDownToMs: Long? = null) {
+        val key = "$title|$text|${currentSettings.snoozeMinutes}|${countDownToMs != null}"
+        val sameDeadline = countDownToMs == null || abs(countDownToMs - postedDeadlineMs) < 1_000L
+        if (key == postedNotificationKey && sameDeadline) return
+        postedNotificationKey = key
+        postedDeadlineMs = countDownToMs ?: 0L
         notificationManager?.notify(
             NOTIFICATION_ID_MONITOR,
-            buildMonitorNotification(title, text)
+            buildMonitorNotification(title, text, countDownToMs)
         )
     }
 
-    private fun buildMonitorNotification(title: String, text: String): Notification {
+    private fun buildMonitorNotification(
+        title: String,
+        text: String,
+        countDownToMs: Long? = null
+    ): Notification {
         val openAppIntent = PendingIntent.getActivity(
             this,
             100,
@@ -792,6 +812,14 @@ class SleepMonitorService : Service() {
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(openAppIntent)
+            .apply {
+                if (countDownToMs != null) {
+                    setWhen(countDownToMs)
+                    setShowWhen(true)
+                    setUsesChronometer(true)
+                    setChronometerCountDown(true)
+                }
+            }
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
@@ -830,21 +858,14 @@ class SleepMonitorService : Service() {
             .addAction(0, "Rinvia ${snoozeMinutes}m", snoozeIntent)
             .build()
 
+        preFadeNotificationShown = true
         notificationManager?.notify(NOTIFICATION_ID_PRE_FADE, notification)
     }
 
     private fun dismissPreFadeNotification() {
+        if (!preFadeNotificationShown) return
+        preFadeNotificationShown = false
         notificationManager?.cancel(NOTIFICATION_ID_PRE_FADE)
-    }
-
-    private fun formatDuration(totalSeconds: Int): String {
-        val minutes = totalSeconds / 60
-        val seconds = totalSeconds % 60
-        return if (minutes > 0) {
-            String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
-        } else {
-            "${seconds}s"
-        }
     }
 
     companion object {
@@ -858,6 +879,7 @@ class SleepMonitorService : Service() {
         private const val NOTIFICATION_ID_PRE_FADE = 2002
         private const val NEW_PLAYBACK_GAP_MS = 60_000L
         private const val PAUSE_CHECK_MS = 1_500L
+        private const val IDLE_TICK_MS = 5_000L
         private const val OWN_LOCK_IGNORE_MS = 5_000L
         private const val SILENT_FALLBACK_EXTRA_MINUTES = 5
         private const val PRE_FADE_PROMPT_SECONDS = 15
