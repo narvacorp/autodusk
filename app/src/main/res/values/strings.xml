@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">NightGuard Sleep</string>
+    <string name="accessibility_service_label">NightGuard Sleep – Rilevamento Tocco</string>
+    <string name="accessibility_service_summary">Rileva tocchi e scorrimenti per azzerare il timer del sonno e blocca lo schermo al termine del fade-out.</string>
+    <string name="accessibility_service_description">NightGuard Sleep utilizza l\'accessibilità esclusivamente per rilevare quando tocchi o scorri lo schermo (azzerando il timer di inattività o annullando il fade-out) e per bloccare lo schermo quando ti sei addormentato. Non legge né raccoglie mai il contenuto delle finestre o il testo sullo schermo.</string>
+    <string name="notification_listener_label">NightGuard Sleep – Controllo Media</string>
+
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_permissions">Autorizzazioni</string>
+
+    <string name="notification_channel_name">Monitoraggio Notturno</string>
+    <string name="notification_channel_desc">Notifica persistente mentre NightGuard Sleep protegge il tuo sonno.</string>
+    <string name="notification_action_snooze">Rinvia 10m</string>
+    <string name="notification_action_stop">Ferma</string>
+
+    <string name="hero_banner_desc">Illustrazione cielo notturno con luna crescente</string>
+</resources>

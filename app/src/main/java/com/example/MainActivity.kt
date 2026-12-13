@@ -1,0 +1,508 @@
+package com.example
+
+import android.Manifest
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.rounded.BatterySaver
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.permissions.PermissionChecklistItem
+import com.example.permissions.PermissionHelper
+import com.example.permissions.PermissionKind
+import com.example.ui.DashboardScreen
+import com.example.ui.NightGuardViewModel
+import com.example.ui.PermissionChecklistScreen
+import com.example.ui.theme.CardStroke
+import com.example.ui.theme.CoralMissing
+import com.example.ui.theme.EmeraldOk
+import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.LunarIndigo
+import com.example.ui.theme.LunarIndigoContainer
+import com.example.ui.theme.NightGuardTheme
+import com.example.ui.theme.OledBlack
+import com.example.ui.theme.SurfaceElevated
+import com.example.ui.theme.SurfaceHigh
+import com.example.ui.theme.SurfaceNight
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+
+const val ROUTE_DASHBOARD = "dashboard"
+const val ROUTE_PERMISSIONS = "permissions"
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
+        setContent {
+            NightGuardTheme {
+                NightGuardRootApp()
+            }
+        }
+    }
+}
+
+@Composable
+fun NightGuardRootApp(
+    viewModel: NightGuardViewModel = viewModel()
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val navController = rememberNavController()
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination
+    val missingPermissions = uiState.permissions.totalCount - uiState.permissions.grantedCount
+
+    // Automatic first-launch permission sequence state
+    var autoWizardStarted by remember { mutableStateOf(false) }
+    var lastRequestedKind by remember { mutableStateOf<PermissionKind?>(null) }
+    var skippedKinds by remember { mutableStateOf(setOf<PermissionKind>()) }
+
+    val nextMissingItem: PermissionChecklistItem? = remember(uiState.permissions, skippedKinds) {
+        uiState.permissions.items.firstOrNull { !it.granted && it.kind !in skippedKinds }
+    }
+
+    fun launchPermissionRequest(kind: PermissionKind, notificationLauncher: () -> Unit) {
+        lastRequestedKind = kind
+        if (kind == PermissionKind.POST_NOTIFICATIONS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationLauncher()
+        } else {
+            runCatching {
+                context.startActivity(PermissionHelper.buildSettingsIntent(context, kind))
+            }
+        }
+    }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.refreshPermissions()
+        val updatedSnapshot = PermissionHelper.checkAll(context)
+        if (granted && !uiState.settings.firstLaunchOnboardingDone) {
+            val next = updatedSnapshot.items.firstOrNull { !it.granted && it.kind !in skippedKinds }
+            if (next != null) {
+                lastRequestedKind = next.kind
+                runCatching {
+                    context.startActivity(PermissionHelper.buildSettingsIntent(context, next.kind))
+                }
+            } else {
+                viewModel.markFirstLaunchOnboardingDone()
+            }
+        }
+    }
+
+    // Refresh permissions whenever user returns from system settings; auto-advance if just granted
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshPermissions()
+                val snapshot = PermissionHelper.checkAll(context)
+                if (snapshot.allGranted && !uiState.settings.firstLaunchOnboardingDone) {
+                    viewModel.markFirstLaunchOnboardingDone()
+                } else if (
+                    autoWizardStarted &&
+                    !uiState.settings.firstLaunchOnboardingDone &&
+                    lastRequestedKind != null
+                ) {
+                    val justGranted = snapshot.items
+                        .firstOrNull { it.kind == lastRequestedKind }
+                        ?.granted == true
+                    if (justGranted) {
+                        val next = snapshot.items.firstOrNull { !it.granted && it.kind !in skippedKinds }
+                        if (next != null) {
+                            launchPermissionRequest(next.kind) {
+                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        } else {
+                            viewModel.markFirstLaunchOnboardingDone()
+                        }
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // Trigger first missing permission automatically on very first app launch
+    LaunchedEffect(uiState.settingsLoaded, uiState.settings.firstLaunchOnboardingDone) {
+        if (
+            uiState.settingsLoaded &&
+            !uiState.settings.firstLaunchOnboardingDone &&
+            !autoWizardStarted
+        ) {
+            autoWizardStarted = true
+            val firstMissing = uiState.permissions.items.firstOrNull { !it.granted }
+            if (firstMissing == null) {
+                viewModel.markFirstLaunchOnboardingDone()
+            } else {
+                launchPermissionRequest(firstMissing.kind) {
+                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = OledBlack,
+        contentWindowInsets = WindowInsets.safeDrawing.only(
+            WindowInsetsSides.Top + WindowInsetsSides.Horizontal
+        ),
+        bottomBar = {
+            NavigationBar(
+                containerColor = SurfaceNight,
+                contentColor = TextPrimary,
+                windowInsets = WindowInsets.navigationBars
+            ) {
+                val dashboardSelected = currentDestination?.hierarchy?.any {
+                    it.route == ROUTE_DASHBOARD
+                } == true
+
+                val permissionsSelected = currentDestination?.hierarchy?.any {
+                    it.route == ROUTE_PERMISSIONS
+                } == true
+
+                NavigationBarItem(
+                    selected = dashboardSelected,
+                    onClick = {
+                        navController.navigate(ROUTE_DASHBOARD) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    modifier = Modifier.testTag("nav_dashboard"),
+                    icon = {
+                        Icon(
+                            imageVector = if (dashboardSelected) Icons.Rounded.Bedtime else Icons.Outlined.Bedtime,
+                            contentDescription = stringResource(id = R.string.nav_dashboard)
+                        )
+                    },
+                    label = { Text(stringResource(id = R.string.nav_dashboard)) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = LunarIndigo,
+                        selectedTextColor = LunarIndigo,
+                        indicatorColor = LunarIndigoContainer,
+                        unselectedIconColor = TextSecondary,
+                        unselectedTextColor = TextSecondary
+                    )
+                )
+
+                NavigationBarItem(
+                    selected = permissionsSelected,
+                    onClick = {
+                        navController.navigate(ROUTE_PERMISSIONS) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    modifier = Modifier.testTag("nav_permissions"),
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (missingPermissions > 0) {
+                                    Badge(containerColor = CoralMissing) {
+                                        Text(
+                                            text = missingPermissions.toString(),
+                                            color = OledBlack
+                                        )
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (permissionsSelected) {
+                                    Icons.Rounded.VerifiedUser
+                                } else {
+                                    Icons.Outlined.VerifiedUser
+                                },
+                                contentDescription = stringResource(id = R.string.nav_permissions)
+                            )
+                        }
+                    },
+                    label = { Text(stringResource(id = R.string.nav_permissions)) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = LunarIndigo,
+                        selectedTextColor = LunarIndigo,
+                        indicatorColor = LunarIndigoContainer,
+                        unselectedIconColor = TextSecondary,
+                        unselectedTextColor = TextSecondary
+                    )
+                )
+            }
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = ROUTE_DASHBOARD,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            composable(ROUTE_DASHBOARD) {
+                DashboardScreen(
+                    uiState = uiState,
+                    onToggleManualMonitoring = viewModel::setManualMonitoring,
+                    onToggleSchedule = viewModel::setScheduleEnabled,
+                    onStartTimeSelected = viewModel::setStartTime,
+                    onEndTimeSelected = viewModel::setEndTime,
+                    onInactivityMinutesChange = viewModel::setInactivityMinutes,
+                    onFadeDurationSecondsChange = viewModel::setFadeDurationSeconds,
+                    onSnoozeMinutesChange = viewModel::setSnoozeMinutes,
+                    onToggleSilentFallback = viewModel::setSilentVideoFallbackEnabled,
+                    onTogglePreFadePrompt = viewModel::setPreFadePromptEnabled,
+                    onTestFadeOut = viewModel::triggerTestFadeOut10s,
+                    onSnoozeNow = viewModel::snoozeNow,
+                    onCancelActiveFade = viewModel::notifyManualTouchInsideApp,
+                    onOpenPermissions = {
+                        navController.navigate(ROUTE_PERMISSIONS) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
+            }
+            composable(ROUTE_PERMISSIONS) {
+                PermissionChecklistScreen(
+                    permissions = uiState.permissions,
+                    onRefreshPermissions = viewModel::refreshPermissions
+                )
+            }
+        }
+    }
+
+    if (
+        uiState.settingsLoaded &&
+        !uiState.settings.firstLaunchOnboardingDone &&
+        nextMissingItem != null
+    ) {
+        FirstLaunchPermissionDialog(
+            grantedCount = uiState.permissions.grantedCount,
+            totalCount = uiState.permissions.totalCount,
+            currentItem = nextMissingItem,
+            onGrantCurrent = {
+                launchPermissionRequest(nextMissingItem.kind) {
+                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            onSkipCurrent = {
+                val updatedSkipped = skippedKinds + nextMissingItem.kind
+                skippedKinds = updatedSkipped
+                val next = uiState.permissions.items.firstOrNull {
+                    !it.granted && it.kind !in updatedSkipped
+                }
+                if (next == null) {
+                    viewModel.markFirstLaunchOnboardingDone()
+                }
+            },
+            onDismissLater = {
+                viewModel.markFirstLaunchOnboardingDone()
+            }
+        )
+    }
+}
+
+@Composable
+private fun FirstLaunchPermissionDialog(
+    grantedCount: Int,
+    totalCount: Int,
+    currentItem: PermissionChecklistItem,
+    onGrantCurrent: () -> Unit,
+    onSkipCurrent: () -> Unit,
+    onDismissLater: () -> Unit
+) {
+    val progress = grantedCount.toFloat() / totalCount.coerceAtLeast(1).toFloat()
+
+    AlertDialog(
+        onDismissRequest = onDismissLater,
+        containerColor = SurfaceElevated,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BatterySaver,
+                            contentDescription = null,
+                            tint = LunarIndigo
+                        )
+                        Text(
+                            text = "Configurazione iniziale",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = TextPrimary
+                        )
+                    }
+                    Text(
+                        text = "$grantedCount/$totalCount",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontFamily = JetBrainsMonoFamily,
+                        color = EmeraldOk
+                    )
+                }
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(CircleShape),
+                    color = LunarIndigo,
+                    trackColor = SurfaceHigh
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Per avviarsi in automatico all'accensione, ignorare il risparmio energetico (modalità Salute) e bloccare lo schermo quando ti addormenti, NightGuard Sleep richiede questi permessi:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = SurfaceNight,
+                    border = BorderStroke(1.dp, CardStroke)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = currentItem.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = LunarIndigo
+                        )
+                        Text(
+                            text = currentItem.description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary.copy(alpha = 0.9f)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onGrantCurrent,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("onboarding_grant_button"),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = LunarIndigo,
+                    contentColor = OledBlack
+                )
+            ) {
+                Text(currentItem.buttonLabel)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(
+                    onClick = onDismissLater,
+                    modifier = Modifier.testTag("onboarding_later_button")
+                ) {
+                    Text("Più tardi", color = TextSecondary)
+                }
+                Spacer(modifier = Modifier.width(4.dp))
+                OutlinedButton(
+                    onClick = onSkipCurrent,
+                    modifier = Modifier.testTag("onboarding_skip_step_button"),
+                    border = BorderStroke(1.dp, CardStroke)
+                ) {
+                    Text("Salta", color = TextPrimary)
+                }
+            }
+        }
+    )
+}

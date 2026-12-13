@@ -1,0 +1,47 @@
+package com.example.scheduler
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import com.example.NightGuardApp
+import com.example.service.SleepMonitorService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+class AlarmReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent?) {
+        val action = intent?.action ?: return
+        val pendingResult = goAsync()
+        val app = context.applicationContext as? NightGuardApp
+
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                val settings = app?.settingsRepository?.settingsFlow?.first()
+                when (action) {
+                    AlarmScheduler.ACTION_START_WINDOW -> {
+                        if (settings?.scheduleEnabled == true) {
+                            SleepMonitorService.start(
+                                context,
+                                SleepMonitorService.ACTION_START_MONITORING
+                            )
+                        }
+                    }
+
+                    AlarmScheduler.ACTION_STOP_WINDOW -> {
+                        if (settings?.manualMonitoringActive != true) {
+                            SleepMonitorService.stop(context)
+                        }
+                    }
+                }
+                if (settings != null) {
+                    AlarmScheduler.rescheduleNextOccurrenceOnly(context, settings)
+                }
+            } finally {
+                pendingResult.finish()
+            }
+        }
+    }
+}

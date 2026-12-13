@@ -1,0 +1,69 @@
+package com.example
+
+import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
+import com.example.data.SettingsRepository
+import com.example.scheduler.AlarmScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+class NightGuardApp : Application() {
+
+    lateinit var settingsRepository: SettingsRepository
+        private set
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override fun onCreate() {
+        super.onCreate()
+        settingsRepository = SettingsRepository(applicationContext)
+        createNotificationChannels()
+
+        appScope.launch {
+            val settings = settingsRepository.settingsFlow.first()
+            AlarmScheduler.syncSchedule(applicationContext, settings)
+        }
+    }
+
+    private fun createNotificationChannels() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+
+        val monitorChannel = NotificationChannel(
+            CHANNEL_MONITOR_ID,
+            getString(R.string.notification_channel_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = getString(R.string.notification_channel_desc)
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+            setShowBadge(false)
+        }
+
+        val preFadeChannel = NotificationChannel(
+            CHANNEL_PRE_FADE_ID,
+            "Avviso silenzioso prima del fade-out",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Chiede silenziosamente sullo schermo se stai ancora guardando prima di avviare il fade-out."
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+            setShowBadge(false)
+        }
+
+        manager.createNotificationChannel(monitorChannel)
+        manager.createNotificationChannel(preFadeChannel)
+    }
+
+    companion object {
+        const val CHANNEL_MONITOR_ID = "nightguard_monitor_channel"
+        const val CHANNEL_PRE_FADE_ID = "nightguard_pre_fade_silent_channel"
+    }
+}

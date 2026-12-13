@@ -1,0 +1,160 @@
+package com.example.scheduler
+
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import com.example.data.SleepSettings
+import com.example.service.SleepMonitorService
+import java.util.Calendar
+
+object AlarmScheduler {
+
+    const val ACTION_START_WINDOW = "com.example.action.START_SLEEP_WINDOW"
+    const val ACTION_STOP_WINDOW = "com.example.action.STOP_SLEEP_WINDOW"
+
+    private const val REQUEST_CODE_START = 1001
+    private const val REQUEST_CODE_STOP = 1002
+
+    fun isCurrentlyInsideWindow(
+        settings: SleepSettings,
+        now: Calendar = Calendar.getInstance()
+    ): Boolean {
+        val currentMinutes = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        val startMinutes = settings.startHour * 60 + settings.startMinute
+        val endMinutes = settings.endHour * 60 + settings.endMinute
+
+        return when {
+            startMinutes == endMinutes -> true
+            startMinutes < endMinutes -> currentMinutes in startMinutes until endMinutes
+            else -> currentMinutes >= startMinutes || currentMinutes < endMinutes
+        }
+    }
+
+    fun computeNextTriggerMillis(
+        targetHour: Int,
+        targetMinute: Int,
+        now: Calendar = Calendar.getInstance()
+    ): Long {
+        val candidate = (now.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, targetHour)
+            set(Calendar.MINUTE, targetMinute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        if (candidate.timeInMillis <= now.timeInMillis) {
+            candidate.add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return candidate.timeInMillis
+    }
+
+    fun syncSchedule(context: Context, settings: SleepSettings) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+        cancelAlarms(context, alarmManager)
+
+        if (!settings.scheduleEnabled) {
+            if (!settings.manualMonitoringActive) {
+                SleepMonitorService.stop(context)
+            }
+            return
+        }
+
+        val now = Calendar.getInstance()
+        val nextStart = computeNextTriggerMillis(settings.startHour, settings.startMinute, now)
+        val nextStop = computeNextTriggerMillis(settings.endHour, settings.endMinute, now)
+
+        scheduleExactOrFallback(
+            alarmManager = alarmManager,
+            triggerAtMillis = nextStart,
+            pendingIntent = buildAlarmPendingIntent(context, ACTION_START_WINDOW, REQUEST_CODE_START)
+        )
+        scheduleExactOrFallback(
+            alarmManager = alarmManager,
+            triggerAtMillis = nextStop,
+            pendingIntent = buildAlarmPendingIntent(context, ACTION_STOP_WINDOW, REQUEST_CODE_STOP)
+        )
+
+        if (isCurrentlyInsideWindow(settings, now) || settings.manualMonitoringActive) {
+            SleepMonitorService.start(context, SleepMonitorService.ACTION_START_MONITORING)
+        } else {
+            SleepMonitorService.stop(context)
+        }
+    }
+
+    fun rescheduleNextOccurrenceOnly(context: Context, settings: SleepSettings) {
+        val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
+        cancelAlarms(context, alarmManager)
+        if (!settings.scheduleEnabled) return
+
+        val now = Calendar.getInstance()
+        val nextStart = computeNextTriggerMillis(settings.startHour, settings.startMinute, now)
+        val nextStop = computeNextTriggerMillis(settings.endHour, settings.endMinute, now)
+
+        scheduleExactOrFallback(
+            alarmManager,
+            nextStart,
+            buildAlarmPendingIntent(context, ACTION_START_WINDOW, REQUEST_CODE_START)
+        )
+        scheduleExactOrFallback(
+            alarmManager,
+            nextStop,
+            buildAlarmPendingIntent(context, ACTION_STOP_WINDOW, REQUEST_CODE_STOP)
+        )
+    }
+
+    private fun scheduleExactOrFallback(
+        alarmManager: AlarmManager,
+        triggerAtMillis: Long,
+        pendingIntent: PendingIntent
+    ) {
+        val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
+
+        if (canExact) {
+            try {
+                alarmManager.setExactAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMillis,
+                    pendingIntent
+                )
+            } catch (_: SecurityException) {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMillis,
+                    pendingIntent
+                )
+            }
+        } else {
+            alarmManager.setAndAllowWhileIdle(
+                AlarmManager.RTC_WAKEUP,
+                triggerAtMillis,
+                pendingIntent
+            )
+        }
+    }
+
+    private fun cancelAlarms(context: Context, alarmManager: AlarmManager) {
+        alarmManager.cancel(buildAlarmPendingIntent(context, ACTION_START_WINDOW, REQUEST_CODE_START))
+        alarmManager.cancel(buildAlarmPendingIntent(context, ACTION_STOP_WINDOW, REQUEST_CODE_STOP))
+    }
+
+    private fun buildAlarmPendingIntent(
+        context: Context,
+        action: String,
+        requestCode: Int
+    ): PendingIntent {
+        val intent = Intent(context, AlarmReceiver::class.java).apply {
+            this.action = action
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+}

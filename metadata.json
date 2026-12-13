@@ -1,0 +1,6 @@
+{
+  "name": "NightGuard Sleep",
+  "description": "Monitoraggio notturno della riproduzione multimediale e dell'inattività tattile con fade-out graduale di volume e luminosità, pausa automatica e blocco schermo.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
