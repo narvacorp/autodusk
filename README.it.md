@@ -5,6 +5,8 @@
   Android 10 o successivo · Niente pubblicità · Niente account · Nessun accesso a Internet
 </p>
 
+**[Sito](https://narvacorp.org/it/autodusk/)** · **[La storia di come è nata](https://narvacorp.org/it/narvalog/autodusk/)** · **[Scarica la beta](https://github.com/narvacorp/autodusk/releases)**
+
 <sub>[Read in English](README.md)</sub>
 
 Le app dei video tengono lo schermo acceso. Se ti addormenti, vanno avanti fino a mattina. E se ti svegli alle tre, rimetti un video e ti riaddormenti, succede di nuovo.

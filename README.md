@@ -5,6 +5,8 @@
   Android 10 or later · No ads · No account · No Internet permission
 </p>
 
+**[Website](https://narvacorp.org/autodusk/)** · **[The story behind it](https://narvacorp.org/narvalog/autodusk/)** · **[Download the beta](https://github.com/narvacorp/autodusk/releases)**
+
 <sub>[Leggi in italiano](README.it.md)</sub>
 
 Video apps keep the screen on. If you fall asleep, they play until morning. And if you wake up at three, start another video and drift off again, it happens all over.
