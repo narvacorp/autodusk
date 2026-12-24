@@ -18,10 +18,10 @@ import java.util.Calendar
 class ExampleRobolectricTest {
 
     @Test
-    fun `app name matches NightGuard Sleep`() {
+    fun `app name matches AutoDusk`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val appName = context.getString(R.string.app_name)
-        assertEquals("NightGuard Sleep", appName)
+        assertEquals("AutoDusk", appName)
     }
 
     @Test

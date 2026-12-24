@@ -1,143 +1,93 @@
-# 🌙 NightGuard Sleep
-
-*Ti addormenti davanti a un video. Il telefono se ne accorge, abbassa piano il volume, mette in pausa, si blocca. E al mattino ti sveglia.*
-
-App Android per la notte, scritta in Kotlin e Jetpack Compose. Lavora tutta sul telefono: l'app non ha il permesso di accedere a Internet.
+<p align="center"><img src="docs/img/banner-en.jpg" alt="AutoDusk. Falling asleep in front of a video? Your phone notices."></p>
 
 <p align="center">
-  <img src="docs/img/dashboard.png" width="260" alt="Schermata principale">&nbsp;&nbsp;
-  <img src="docs/img/sveglia.png" width="260" alt="Impostazioni della sveglia">&nbsp;&nbsp;
-  <img src="docs/img/squillo.png" width="260" alt="Sveglia che suona, con i tasti Rimanda e Spegni">
+  <b>Falling asleep in front of a video? Your phone notices.</b><br>
+  Android 10 or later · No ads · No account · No Internet permission
 </p>
 
-## Il problema
+<sub>[Leggi in italiano](README.it.md)</sub>
 
-YouTube, Netflix e simili tengono lo schermo acceso. Se ti addormenti, vanno avanti fino a mattina. E se ti risvegli alle tre, rimetti un video e ti riaddormenti dopo cinque minuti, succede di nuovo.
+Video apps keep the screen on. If you fall asleep, they play until morning. And if you wake up at three, start another video and drift off again, it happens all over.
 
-NightGuard Sleep resta di guardia **per tutta la fascia notturna**, non solo per il primo sonno.
+AutoDusk stands guard **for the whole night**, not just for the first time you fall asleep: when you stop touching the screen it slowly lowers sound and light, pauses the video and locks the phone. In the morning it wakes you up.
 
-## Come funziona una notte
+## A look
 
-```mermaid
-flowchart LR
-    A["22:00<br/>Guardia attiva<br/>Non disturbare"] --> B{"Stai toccando<br/>lo schermo?"}
-    B -- "sì" --> B
-    B -- "no, da 10 min" --> C["«Stai ancora<br/>guardando?»"]
-    C -- "tocco" --> B
-    C -- "silenzio" --> D["Fade di 90 s:<br/>volume giù,<br/>velo scuro"]
-    D --> E["Pausa e<br/>blocco schermo"]
-    E -- "nuovo video<br/>nella notte" --> B
-    E --> F["06:00<br/>Fine fascia"]
-    F --> G["⏰ Sveglia"]
-```
+<p align="center">
+  <img src="docs/img/pannello-en.jpg" width="200" alt="Main panel with the countdown">
+  <img src="docs/img/sveglia-en.jpg" width="200" alt="Weekly alarm times">
+  <img src="docs/img/squillo-en.jpg" width="200" alt="Alarm ringing, with Snooze and Dismiss">
+  <img src="docs/img/isola-en.jpg" width="200" alt="The AutoDusk countdown in Isola's pill">
+</p>
 
-## Cosa fa
+## What it does
 
-### Ti lascia dormire
-- **Fade graduale** di volume e luminosità; al termine pausa e blocco, poi il volume torna com'era.
-- **Un tocco annulla tutto**, anche a fade iniziato.
-- **Funziona a schermo spento** con podcast e audiolibri.
-- **Se il player ignora la pausa**, il volume resta a zero finché non torni.
-- **Chiamate:** mentre il telefono squilla il fade aspetta; se rispondi si annulla.
+- **It fades out.** After 10 minutes without a touch it lowers volume and brightness over 90 seconds, then pauses and locks. You choose both times.
+- **One touch cancels everything**, even halfway through.
+- **It asks first.** A silent banner, "Are you still watching?", appears just before.
+- **Calls come first.** While the phone rings the fade-out waits; if you answer, it is cancelled.
+- **Do Not Disturb**, if you want it: during the night window only your starred contacts can ring.
+- **A separate alarm:** a time for each day, volume that rises slowly, two big buttons, "Skip tomorrow". You can use it alone or leave it off.
 
-### Ti lascia raggiungibile
-- Nella fascia oraria accende **Non disturbare**: squillano solo i contatti **Preferiti**.
-- Sveglie e audio dei video restano udibili.
+## Works with Isola
 
-### Ti sveglia
-- Orario diverso per ogni giorno della settimana, suoneria a scelta, volume che sale piano, vibrazione.
-- Due tasti grandi: **Rimanda** (in primo piano) e **Spegni**.
-- **Salta domani** senza disattivare la sveglia.
-- Suona anche dopo un riavvio, prima dello sblocco; se il telefono era spento, avvisa con «Sveglia mancata».
-- È indipendente: puoi spegnerla e usare il resto.
+If you use [Isola](https://github.com/narvacorp/isola), our Android Home, there is nothing to set up. The pill shows AutoDusk's countdown, and one tap opens it with the **Snooze** and **Stop monitoring** buttons. When the alarm rings, you see it there too. The pill lives on the Home screen only.
 
-## Impostazioni
+AutoDusk works just as well with any other Home.
 
-| Voce | Predefinito | Intervallo |
-|---|---|---|
-| Fascia oraria | 22:00 – 06:00 | qualsiasi, anche a cavallo della mezzanotte |
-| Inattività prima del fade | 10 min | 1 – 60 min |
-| Durata del fade | 90 s | 5 – 180 s |
-| Rinvio del fade | 10 min | 5 – 30 min |
-| Fade anche su video senza audio | spento | — |
+## Install
 
-**Ferma monitoraggio** vale fino alla fine della fascia in corso. «Non disturbare» resta attivo, la sveglia non cambia.
+1. Download the `.apk` file from [Releases](https://github.com/narvacorp/autodusk/releases).
+2. Open it on your phone and, if Android asks, allow installs from that app.
+3. Open AutoDusk and follow the setup.
+4. Star the contacts who may call you at night.
 
-## Batteria
+This is a **beta**, signed with a test key. When the final key arrives you will have to uninstall it and install it again. For the first mornings, keep your usual alarm on too.
 
-Di notte l'app fa poco: conta i secondi e aspetta. Fuori dalla fascia il monitoraggio è fermo e la sveglia usa l'allarme di sistema.
+**If Accessibility or Notification access are greyed out:** open App info, tap the three dots at the top right and choose "Allow restricted settings". This happens with apps not installed from a store.
 
-Misura sul Motorola edge 60, monitoraggio acceso e schermo acceso senza video, in percentuale di un core:
+## What it asks for, and why
 
-| Processo | Senza ottimizzazione | Ora |
-|---|---|---|
-| App | 1,7% | 1,0% |
-| Interfaccia di sistema (0,7% ad app ferma) | 8,2% | 1,2% |
-
-La stima è al massimo circa 1% di batteria a notte, video escluso. Non è ancora stata misurata senza cavo su una notte intera.
-
-## Installazione
-
-1. Compila l'APK (vedi sotto) e installalo, via cavo con `adb install -r app/build/outputs/apk/debug/app-debug.apk` oppure copiandolo sul telefono.
-2. Apri l'app e segui la configurazione guidata.
-3. Se **Accessibilità** o **Accesso alle notifiche** risultano bloccati: *Info app → ⋮ → Consenti impostazioni con restrizioni*.
-4. Segna come **Preferiti** in rubrica chi deve poterti chiamare di notte.
-
-### Permessi, e perché
-
-| Permesso | A cosa serve |
+| Permission | What it is for |
 |---|---|
-| Notifiche | Comandi Rinvia e Ferma, avvisi |
-| Allarmi esatti | Fascia oraria e sveglia puntuali |
-| Esenzione batteria | Non essere sospesa di notte |
-| Sovrapposizione alle app | Velo scuro e rilevamento dei tocchi |
-| Schermo intero | Sveglia sopra il blocco |
-| Accessibilità | Blocco dello schermo e scorrimenti; **non legge il contenuto** |
-| Accesso alle notifiche | Mettere in pausa i player |
-| Non disturbare | Far squillare solo i Preferiti |
+| Notifications | Snooze and Stop buttons, warnings |
+| Exact alarms | Night window and alarm on time |
+| No battery restrictions | Not being suspended at night |
+| Display over other apps | The dark veil, and noticing touches |
+| Full screen | The alarm over the lock screen |
+| Accessibility | Locking the screen and noticing scrolling. **It does not read content** |
+| Notification access | Pausing the player |
+| Do Not Disturb | Letting only starred contacts ring |
 
-I tocchi vengono rilevati con una finestra di 1 pixel che sa solo *che* hai toccato, non dove né cosa.
+Touches are noticed through a one-pixel window that only knows *that* you touched the screen, not where or what. The app has no permission to use the Internet: nothing leaves your phone.
 
-## Compilare
+## What has been tried
 
-Servono Android SDK e JDK 17 o 21 (va bene quello di Android Studio).
-
-```bash
-gradlew.bat testDebugUnitTest assembleDebug lintDebug   # Windows
-./gradlew testDebugUnitTest assembleDebug lintDebug     # Linux, macOS
-```
-
-`debug.keystore` è facoltativo: se manca si usa la chiave debug standard.
-
-## Dentro il codice
-
-```
-app/src/main/java/com/example/
-├── service/     monitoraggio, fade, pausa, blocco
-├── timer/       conto di inattività e rinvio (logica pura)
-├── scheduler/   fascia oraria e riavvio
-├── dnd/         Non disturbare
-├── alarm/       sveglia, indipendente dal resto
-├── overlay/     velo scuro, avviso, rilevamento tocchi
-└── ui/          schermate Compose
-```
-
-La spec è in [`docs/superpowers/specs`](docs/superpowers/specs), i limiti noti in [`docs/superpowers/review-aperti.md`](docs/superpowers/review-aperti.md).
-
-## Stato
-
-Uso personale. Provata su un **Motorola edge 60 con Android 17**; il minimo dichiarato è Android 7, mai provato.
-
-| Provato sul telefono | Da provare |
+| Where | What |
 |---|---|
-| Fade, pausa e blocco con YouTube, anche dopo un nuovo video | Non disturbare con i Preferiti |
-| Tocco che annulla il fade | Chiamate durante il fade, anche WhatsApp e WeChat |
-| Sveglia a telefono bloccato, rinvio, spegnimento | Sveglia dopo un riavvio |
-| | Fade a schermo spento con podcast e audiolibri |
-| | Fade di 90 s (le prove erano a 45 s) |
+| Motorola edge 60, Android 17 | Fade-out, pause and lock with YouTube, also after a second video; touch that cancels; alarm on a locked phone, snooze and dismiss |
+| Emulator only, Android 15 | A call during the fade-out preview; Do Not Disturb with starred contacts; alarm after a restart with the phone never unlocked; the pill in Isola |
+| Not tried yet | WhatsApp and WeChat calls; podcasts with the screen off; a whole night's battery use without a cable; Android 10 to 14 |
 
-Per le prime mattine, tieni attiva anche la sveglia del telefono.
+Other limits are listed, in Italian, in the [open points](docs/superpowers/review-aperti.md).
 
-## Crediti
+AutoDusk speaks 26 European languages and follows your phone's. The original texts are in Italian. The others were translated with AI and have not been reviewed by native speakers yet: corrections are welcome.
 
-Nata come prototipo in AI Studio, poi rivista e riscritta con Claude Code e Codex, con revisioni di Gemini e Muse. Alcune idee di comportamento vengono da [SleepGuard](https://github.com/OlafDrechsler/SleepGuard) di Olaf Drechsler; il codice è stato scritto da zero.
+## For developers
+
+Kotlin and Jetpack Compose. You need JDK 17 or 21 and the Android SDK.
+
+```sh
+sh gradlew :app:assemblePersonal        # optimized build for everyday use
+sh gradlew :app:testDebugUnitTest       # automated checks
+```
+
+The app ends up in `app/build/outputs/apk/personal/`, signed with your debug key. Texts are in `app/src/main/res/values*/strings.xml`. Working notes in `docs/` are in Italian.
+
+## License and credits
+
+AutoDusk is free software under [GPL-3.0](LICENSE): you can use, study and change it; if you redistribute it, the code must stay open. No warranty.
+
+Born as a prototype in AI Studio, then reviewed and rewritten with Claude Code and Codex. Some ideas about its behaviour come from [SleepGuard](https://github.com/OlafDrechsler/SleepGuard) by Olaf Drechsler; the code was written from scratch. The Plus Jakarta Sans and JetBrains Mono fonts follow the SIL Open Font License.
+
+AutoDusk is an independent project, not affiliated with Google, YouTube or Motorola. It is not a medical device.

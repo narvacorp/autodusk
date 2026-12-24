@@ -1,5 +1,14 @@
 package com.example.alarm
 
+import java.time.format.TextStyle
+import java.time.format.FormatStyle
+import java.time.format.DateTimeFormatter
+import java.time.LocalDate
+import java.time.DayOfWeek
+import android.text.format.DateFormat
+import com.example.ui.formatTime
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -81,7 +90,7 @@ private fun AlarmSettings() {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val session by WakeAlarmState.session.collectAsStateWithLifecycle()
     var editedDay by rememberSaveable { mutableStateOf<Int?>(null) }
-    var warning by rememberSaveable { mutableStateOf<String?>(null) }
+    var warning by rememberSaveable { mutableStateOf<Int?>(null) }
     var importing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -126,7 +135,7 @@ private fun AlarmSettings() {
         val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, context.packageUri())
         warning = if (runCatching { context.startActivity(intent) }.isSuccess ||
             runCatching { context.startActivity(fallback) }.isSuccess
-        ) null else "Impossibile aprire le impostazioni di Android."
+        ) null else R.string.cannot_open_settings
     }
 
     fun saveSound(save: () -> Unit) {
@@ -138,7 +147,7 @@ private fun AlarmSettings() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                warning = "Impossibile usare la suoneria selezionata."
+                warning = R.string.cannot_use_sound
             } finally {
                 importing = false
             }
@@ -160,30 +169,30 @@ private fun AlarmSettings() {
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Sveglia", style = MaterialTheme.typography.headlineMedium)
-        AlarmSwitch("Sveglia attiva", config.enabled) { enabled -> change { it.copy(enabled = enabled) } }
+        Text(stringResource(R.string.alarm), style = MaterialTheme.typography.headlineMedium)
+        AlarmSwitch(stringResource(R.string.alarm_on), config.enabled) { enabled -> change { it.copy(enabled = enabled) } }
 
         session?.let { AlarmRingControls(it) }
         if (config.enabled) {
             val armedAt = status.armedAtMillis
             Text(
                 when {
-                    armedAt != null && status.exactAccess -> "Prossimo squillo · ${formatOccurrence(armedAt, zone)}"
-                    nextWakeAlarm(config, now, zone) == null -> "Nessuno squillo programmato"
-                    else -> "Squillo in attesa di programmazione"
+                    armedAt != null && status.exactAccess -> stringResource(R.string.next_ring, formatOccurrence(context, armedAt, zone))
+                    nextWakeAlarm(config, now, zone) == null -> stringResource(R.string.no_ring)
+                    else -> stringResource(R.string.ring_pending)
                 },
                 style = MaterialTheme.typography.titleMedium,
             )
             if (!status.exactAccess) {
-                AlarmNotice("Consenti gli allarmi esatti per programmare la sveglia.", "Apri impostazioni") {
+                AlarmNotice(stringResource(R.string.need_exact), stringResource(R.string.open_settings)) {
                     openSettings(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, context.packageUri())
                 }
             } else if (armedAt == null && nextWakeAlarm(config, now, zone) != null) {
-                AlarmNotice("Impossibile programmare la sveglia.", "Riprova") { change { it } }
+                AlarmNotice(stringResource(R.string.cannot_schedule), stringResource(R.string.retry)) { change { it } }
             }
             if (!status.notifications) {
-                AlarmNotice("Le notifiche della sveglia sono disattivate. Abilitale per usare Rimanda e Spegni dalla notifica.",
-                    "Impostazioni notifiche") {
+                AlarmNotice(stringResource(R.string.alarm_notifications_off),
+                    stringResource(R.string.notification_settings)) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                         openSettings(Settings.ACTION_APP_NOTIFICATION_SETTINGS) {
                             putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -193,27 +202,27 @@ private fun AlarmSettings() {
                     }
                 }
             } else if (!status.channelShowsFullScreen) {
-                AlarmNotice("La notifica della sveglia ha una priorità troppo bassa per aprirsi a tutto schermo.",
-                    "Impostazioni sveglia") {
+                AlarmNotice(stringResource(R.string.alarm_low_priority),
+                    stringResource(R.string.alarm_settings)) {
                     openSettings(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS) {
                         putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                         putExtra(Settings.EXTRA_CHANNEL_ID, WakeAlarmService.CHANNEL_ID)
                     }
                 }
             } else if (!status.fullScreenAccess) {
-                AlarmNotice("Consenti le notifiche a schermo intero per vedere la sveglia a telefono bloccato.",
-                    "Apri impostazioni") {
+                AlarmNotice(stringResource(R.string.need_full_screen),
+                    stringResource(R.string.open_settings)) {
                     openSettings(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, context.packageUri())
                 }
             }
             if (skipDate != null) {
                 val skippedDay = formatSkipDate(skipDate)
-                Text("Squillo da saltare · $skippedDay")
-                TextButton(onClick = { change { it.copy(skipDate = null) } }) { Text("Annulla salto") }
+                Text(stringResource(R.string.skipping, skippedDay))
+                TextButton(onClick = { change { it.copy(skipDate = null) } }) { Text(stringResource(R.string.undo_skip)) }
             } else {
                 val tomorrowEnabled = config.days[tomorrow.get(Calendar.DAY_OF_WEEK)]?.enabled == true
                 if (tomorrowEnabled && tomorrowDate != config.lastRegularDate) {
-                    TextButton(onClick = { change { it.copy(skipDate = tomorrowDate) } }) { Text("Salta domani") }
+                    TextButton(onClick = { change { it.copy(skipDate = tomorrowDate) } }) { Text(stringResource(R.string.skip_tomorrow)) }
                 }
                 if (nextRegular != null && (!tomorrowEnabled || nextRegular.regularDate != tomorrowDate)) {
                     TextButton(onClick = {
@@ -221,17 +230,18 @@ private fun AlarmSettings() {
                             val next = nextRegularAlarm(it, System.currentTimeMillis(), TimeZone.getDefault())
                             it.copy(skipDate = next?.regularDate)
                         }
-                    }) { Text("Salta il prossimo squillo programmato") }
+                    }) { Text(stringResource(R.string.skip_next)) }
                 }
             }
             if ((config.snoozeAtMillis ?: 0) > now) {
-                TextButton(onClick = { change { it.copy(snoozeAtMillis = null) } }) { Text("Annulla rimando") }
+                TextButton(onClick = { change { it.copy(snoozeAtMillis = null) } }) { Text(stringResource(R.string.cancel_snooze)) }
             }
         }
 
         HorizontalDivider()
-        Text("Orari settimanali", style = MaterialTheme.typography.titleLarge)
-        for ((day, label) in weekdays) {
+        Text(stringResource(R.string.weekly_times), style = MaterialTheme.typography.titleLarge)
+        for (day in weekdays()) {
+            val label = dayName(day)
             val setting = config.days.getValue(day)
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -250,31 +260,35 @@ private fun AlarmSettings() {
                     Text(label)
                 }
                 TextButton(onClick = { editedDay = day }) {
-                    Text(String.format(Locale.ITALIAN, "%02d:%02d", setting.time.hour, setting.time.minute))
+                    Text(formatTime(context, setting.time.hour, setting.time.minute))
                 }
             }
         }
 
         HorizontalDivider()
-        Text("Suoneria", style = MaterialTheme.typography.titleLarge)
-        Text(status.soundName ?: "Suoneria di sistema")
+        Text(stringResource(R.string.ringtone), style = MaterialTheme.typography.titleLarge)
+        Text(when (val name = status.soundName) {
+            null -> stringResource(R.string.system_ringtone)
+            "" -> stringResource(R.string.custom_audio)
+            else -> name
+        })
         TextButton(
             enabled = !importing,
             onClick = {
                 if (runCatching { pickSound.launch(arrayOf("audio/*")) }.isFailure) {
-                    warning = "Impossibile aprire la scelta dei file audio."
+                    warning = R.string.cannot_pick_sound
                 }
             },
-        ) { Text(if (importing) "Caricamento suoneria…" else "Scegli un file audio") }
+        ) { Text(if (importing) stringResource(R.string.loading_ringtone) else stringResource(R.string.choose_audio)) }
         if (status.soundName != null) {
             TextButton(enabled = !importing, onClick = { saveSound { store.useDefaultSound() } }) {
-                Text("Usa la suoneria di sistema")
+                Text(stringResource(R.string.use_system_ringtone))
             }
         }
-        warning?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        AlarmSwitch("Vibrazione", config.vibrate) { enabled -> change { it.copy(vibrate = enabled) } }
+        warning?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        AlarmSwitch(stringResource(R.string.vibration), config.vibrate) { enabled -> change { it.copy(vibrate = enabled) } }
         var minutes by remember(config.snoozeMinutes) { mutableStateOf(config.snoozeMinutes.toFloat()) }
-        Text("Durata rimando · ${minutes.roundToInt()} min")
+        Text(stringResource(R.string.alarm_snooze_length, minutes.roundToInt()))
         Slider(
             value = minutes,
             onValueChange = { minutes = it },
@@ -286,7 +300,7 @@ private fun AlarmSettings() {
 
     editedDay?.let { day ->
         AlarmTimeDialog(
-            label = weekdays.first { it.first == day }.second,
+            label = dayName(day),
             time = config.days.getValue(day).time,
             onDismiss = { editedDay = null },
             onSave = { time ->
@@ -321,15 +335,15 @@ private fun AlarmNotice(message: String, action: String, onClick: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AlarmTimeDialog(label: String, time: AlarmTime, onDismiss: () -> Unit, onSave: (AlarmTime) -> Unit) {
-    val clock = rememberTimePickerState(initialHour = time.hour, initialMinute = time.minute, is24Hour = true)
+    val clock = rememberTimePickerState(initialHour = time.hour, initialMinute = time.minute, is24Hour = DateFormat.is24HourFormat(LocalContext.current))
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Orario di sveglia · $label") },
+        title = { Text(stringResource(R.string.wake_time_for, label)) },
         text = { TimePicker(state = clock) },
         confirmButton = {
-            TextButton(onClick = { onSave(AlarmTime(clock.hour, clock.minute)) }) { Text("Salva") }
+            TextButton(onClick = { onSave(AlarmTime(clock.hour, clock.minute)) }) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Annulla") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -362,18 +376,26 @@ private fun AlarmConfig.withDay(day: Int, update: AlarmDay.() -> AlarmDay): Alar
 
 private fun Context.packageUri(): Uri = Uri.fromParts("package", packageName, null)
 
-private fun formatOccurrence(millis: Long, zone: TimeZone): String =
-    SimpleDateFormat("EEEE d MMMM, HH:mm", Locale.ITALIAN).apply { timeZone = zone }.format(Date(millis))
+private fun formatOccurrence(context: Context, millis: Long, zone: TimeZone): String {
+    val locale = Locale.getDefault()
+    val skeleton = if (DateFormat.is24HourFormat(context)) "EEEEdMMMMHHmm" else "EEEEdMMMMhmm"
+    return SimpleDateFormat(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
+        .apply { timeZone = zone }.format(Date(millis))
+}
 
 private fun formatSkipDate(date: Int): String =
-    String.format(Locale.ITALIAN, "%02d/%02d/%04d", date % 100, date / 100 % 100, date / 10_000)
+    LocalDate.of(date / 10_000, date / 100 % 100, date % 100)
+        .format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM))
 
-private val weekdays = listOf(
-    Calendar.MONDAY to "Lunedì",
-    Calendar.TUESDAY to "Martedì",
-    Calendar.WEDNESDAY to "Mercoledì",
-    Calendar.THURSDAY to "Giovedì",
-    Calendar.FRIDAY to "Venerdì",
-    Calendar.SATURDAY to "Sabato",
-    Calendar.SUNDAY to "Domenica",
-)
+/** Giorni di [Calendar], dal primo della settimana secondo la lingua del telefono. */
+private fun weekdays(): List<Int> {
+    val first = Calendar.getInstance().firstDayOfWeek
+    return List(7) { (first - 1 + it) % 7 + 1 }
+}
+
+private fun dayName(day: Int): String {
+    val locale = Locale.getDefault()
+    return DayOfWeek.of(if (day == Calendar.SUNDAY) 7 else day - 1)
+        .getDisplayName(TextStyle.FULL_STANDALONE, locale)
+        .replaceFirstChar { it.titlecase(locale) }
+}

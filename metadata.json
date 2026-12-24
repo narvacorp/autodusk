@@ -1,6 +1,6 @@
 {
-  "name": "NightGuard Sleep",
-  "description": "Monitoraggio notturno della riproduzione multimediale e dell'inattività tattile con fade-out graduale di volume e luminosità, pausa automatica e blocco schermo.",
+  "name": "AutoDusk",
+  "description": "You fall asleep in front of a video: AutoDusk slowly lowers volume and brightness, pauses the player and locks the phone. With a separate wake-up alarm.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

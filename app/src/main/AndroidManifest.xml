@@ -21,6 +21,7 @@
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.NightGuardSleep">
@@ -43,7 +44,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Monitoraggio notturno del sonno e della riproduzione multimediale per prevenzione dell'interruzione del riposo, fade-out, pausa e blocco schermo automatico." />
+                android:value="Watches media playback and inactivity at night, then fades out, pauses and locks the screen." />
         </service>
 
         <service
@@ -111,7 +112,7 @@
             android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Riproduzione della sveglia programmata dall'utente con comandi Rimanda e Spegni." />
+                android:value="Plays the alarm scheduled by the user, with Snooze and Dismiss." />
         </service>
 
         <activity

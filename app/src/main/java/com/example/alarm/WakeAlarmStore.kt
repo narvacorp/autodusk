@@ -64,7 +64,7 @@ internal class WakeAlarmStore(context: Context) {
         val resolver = context.contentResolver
         val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-            ?.takeIf { it.isNotBlank() } ?: "Audio personalizzato"
+            ?.takeIf { it.isNotBlank() } ?: ""
         val file = File.createTempFile("wake-alarm-", ".audio", storage.filesDir)
         try {
             val stream = resolver.openInputStream(uri) ?: throw IOException("Audio non leggibile")

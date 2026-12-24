@@ -1,5 +1,7 @@
 package com.example.ui
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -212,15 +214,15 @@ private fun PermissionSummaryCard(permissions: PermissionSnapshot) {
                     }
                     Column {
                         Text(
-                            text = "Centro Autorizzazioni",
+                            text = stringResource(R.string.permission_center),
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary
                         )
                         Text(
                             text = if (permissions.allGranted) {
-                                "Tutti i permessi di protezione sono attivi"
+                                stringResource(R.string.all_permissions_on)
                             } else {
-                                "Verifica aggiornata automaticamente al rientro"
+                                stringResource(R.string.permissions_refresh)
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
@@ -275,13 +277,13 @@ private fun RestrictedSettingsInfoBanner(
                     tint = NocturnalAmber
                 )
                 Text(
-                    text = "Android 13+: Impostazioni con restrizioni",
+                    text = stringResource(R.string.restricted_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = NocturnalAmber
                 )
             }
             Text(
-                text = "Per APK installati fuori dal Play Store, Android blocca per sicurezza Accessibilità e Accesso alle notifiche. Se l'interruttore risulta disabilitato: apri Info App → tocca i 3 puntini in alto a destra → seleziona \"Consenti impostazioni con restrizioni\".",
+                text = stringResource(R.string.restricted_text),
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextPrimary.copy(alpha = 0.9f)
             )
@@ -301,7 +303,7 @@ private fun RestrictedSettingsInfoBanner(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Apri Info App (3 puntini)",
+                    text = stringResource(R.string.open_app_info),
                     color = NocturnalAmber,
                     style = MaterialTheme.typography.labelLarge
                 )
@@ -360,7 +362,7 @@ private fun PermissionChecklistCard(
                         }
                     }
                     Text(
-                        text = item.title,
+                        text = stringResource(item.title),
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary
                     )
@@ -384,7 +386,7 @@ private fun PermissionChecklistCard(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = if (item.granted) "Attivo" else "Mancante",
+                            text = if (item.granted) stringResource(R.string.on) else stringResource(R.string.missing),
                             style = MaterialTheme.typography.labelMedium,
                             color = badgeColor
                         )
@@ -393,7 +395,7 @@ private fun PermissionChecklistCard(
             }
 
             Text(
-                text = item.description,
+                text = stringResource(item.description),
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
@@ -409,7 +411,7 @@ private fun PermissionChecklistCard(
                     border = BorderStroke(1.dp, CardStroke)
                 ) {
                     Text(
-                        text = "Apri impostazioni",
+                        text = stringResource(R.string.open_settings),
                         color = TextSecondary,
                         style = MaterialTheme.typography.labelLarge
                     )
@@ -435,7 +437,7 @@ private fun PermissionChecklistCard(
                     )
                 ) {
                     Text(
-                        text = item.buttonLabel,
+                        text = stringResource(item.buttonLabel),
                         style = MaterialTheme.typography.labelLarge
                     )
                     Spacer(modifier = Modifier.width(6.dp))

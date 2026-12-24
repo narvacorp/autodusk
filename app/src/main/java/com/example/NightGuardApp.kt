@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.res.Configuration
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -48,12 +49,14 @@ class NightGuardApp : Application() {
         val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(untilMillis))
         val dnd = dndEnabled &&
             getSystemService(NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
-        val text = "Fino alle $time. " +
-            (if (dnd) "Non disturbare attivo: chiamano solo i Preferiti. " else "") +
-            "Sveglia invariata."
+        val text = listOfNotNull(
+            getString(R.string.stopped_until, time),
+            if (dnd) getString(R.string.stopped_dnd) else null,
+            getString(R.string.stopped_alarm)
+        ).joinToString(" ")
         val notification = NotificationCompat.Builder(this, CHANNEL_MONITOR_ID)
             .setSmallIcon(R.drawable.ic_stat_nightguard)
-            .setContentTitle("Monitoraggio sospeso")
+            .setContentTitle(getString(R.string.monitoring_paused))
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
@@ -71,8 +74,8 @@ class NightGuardApp : Application() {
         )
         val notification = NotificationCompat.Builder(this, CHANNEL_PRE_FADE_ID)
             .setSmallIcon(R.drawable.ic_stat_nightguard)
-            .setContentTitle("Monitoraggio non avviato")
-            .setContentText("Tocca per avviarlo e controlla il permesso sugli allarmi esatti.")
+            .setContentTitle(getString(R.string.monitoring_not_started))
+            .setContentText(getString(R.string.monitoring_not_started_text))
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
@@ -80,6 +83,12 @@ class NightGuardApp : Application() {
             NotificationManagerCompat.from(this).notify(START_FAILED_ID, notification)
         } catch (_: SecurityException) {
         }
+    }
+
+    /** Cambiando lingua anche i nomi dei canali vanno riscritti. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        createNotificationChannels()
     }
 
     private fun createNotificationChannels() {
@@ -100,10 +109,10 @@ class NightGuardApp : Application() {
 
         val preFadeChannel = NotificationChannel(
             CHANNEL_PRE_FADE_ID,
-            "Avviso silenzioso prima del fade-out",
+            getString(R.string.prompt_channel),
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Chiede silenziosamente sullo schermo se stai ancora guardando prima di avviare il fade-out."
+            description = getString(R.string.prompt_channel_text)
             setSound(null, null)
             enableVibration(false)
             enableLights(false)

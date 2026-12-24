@@ -14,7 +14,7 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.nightguardsleep.nvqtxk"
-    minSdk = 24
+    minSdk = 29
     targetSdk = 36
     versionCode = 1
     versionName = "1.0"
@@ -54,6 +54,16 @@ android {
       if (file("${rootDir}/debug.keystore").exists()) {
         signingConfig = signingConfigs.getByName("debugConfig")
       }
+    }
+    // Versione ottimizzata per l'uso di tutti i giorni, firmata con la chiave di prova.
+    create("personal") {
+      initWith(getByName("release"))
+      isMinifyEnabled = true
+      isShrinkResources = true
+      signingConfig = signingConfigs.getByName(
+        if (file("${rootDir}/debug.keystore").exists()) "debugConfig" else "debug"
+      )
+      matchingFallbacks += "release"
     }
   }
   compileOptions {

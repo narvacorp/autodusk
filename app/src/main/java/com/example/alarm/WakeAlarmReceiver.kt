@@ -65,7 +65,7 @@ class WakeAlarmReceiver : BroadcastReceiver() {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 manager.createNotificationChannel(
-                    NotificationChannel(FALLBACK_CHANNEL, "Sveglia di riserva", NotificationManager.IMPORTANCE_HIGH)
+                    NotificationChannel(FALLBACK_CHANNEL, context.getString(R.string.backup_alarm), NotificationManager.IMPORTANCE_HIGH)
                         .apply {
                             setSound(Settings.System.DEFAULT_ALARM_ALERT_URI, wakeAlarmAudioAttributes)
                             enableVibration(true)
@@ -74,8 +74,8 @@ class WakeAlarmReceiver : BroadcastReceiver() {
             }
             val notification = NotificationCompat.Builder(context, FALLBACK_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_nightguard)
-                .setContentTitle("Sveglia")
-                .setContentText("È l’ora della sveglia")
+                .setContentTitle(context.getString(R.string.alarm))
+                .setContentText(context.getString(R.string.alarm_time_now))
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
                 .setSound(Settings.System.DEFAULT_ALARM_ALERT_URI, AudioManager.STREAM_ALARM)
@@ -83,7 +83,7 @@ class WakeAlarmReceiver : BroadcastReceiver() {
                 .setTimeoutAfter(MAX_RING_MILLIS)
                 .addAction(
                     0,
-                    "Spegni",
+                    context.getString(R.string.dismiss),
                     PendingIntent.getBroadcast(
                         context,
                         FALLBACK_ID,
@@ -105,14 +105,14 @@ class WakeAlarmReceiver : BroadcastReceiver() {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 manager.createNotificationChannel(
-                    NotificationChannel(MISSED_CHANNEL, "Sveglie mancate", NotificationManager.IMPORTANCE_HIGH),
+                    NotificationChannel(MISSED_CHANNEL, context.getString(R.string.missed_alarms), NotificationManager.IMPORTANCE_HIGH),
                 )
             }
             val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(atMillis))
             val notification = NotificationCompat.Builder(context, MISSED_CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat_nightguard)
-                .setContentTitle("Sveglia mancata")
-                .setContentText("La sveglia delle $time non ha potuto suonare.")
+                .setContentTitle(context.getString(R.string.missed_alarm))
+                .setContentText(context.getString(R.string.missed_alarm_text, time))
                 .setAutoCancel(true)
                 .build()
             try {

@@ -1,5 +1,10 @@
 package com.example.ui
 
+import java.util.Calendar
+import android.text.format.DateFormat
+import android.content.Context
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
@@ -206,7 +211,7 @@ fun DashboardScreen(
         val timePickerState = rememberTimePickerState(
             initialHour = initialHour,
             initialMinute = initialMinute,
-            is24Hour = true
+            is24Hour = DateFormat.is24HourFormat(LocalContext.current)
         )
 
         AlertDialog(
@@ -216,9 +221,9 @@ fun DashboardScreen(
             title = {
                 Text(
                     text = if (target == EditingTimeTarget.START) {
-                        "Ora di inizio monitoraggio"
+                        stringResource(R.string.start_time_title)
                     } else {
-                        "Ora di fine monitoraggio"
+                        stringResource(R.string.end_time_title)
                     },
                     style = MaterialTheme.typography.titleLarge
                 )
@@ -254,12 +259,12 @@ fun DashboardScreen(
                     },
                     modifier = Modifier.testTag("confirm_time_picker_button")
                 ) {
-                    Text("Salva orario")
+                    Text(stringResource(R.string.save_time))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { editingTimeTarget = null }) {
-                    Text("Annulla", color = TextSecondary)
+                    Text(stringResource(R.string.cancel), color = TextSecondary)
                 }
             }
         )
@@ -279,12 +284,12 @@ private fun HeroStatusCard(
     val isFading = runtime.phase == MonitorPhase.FADING_OUT || runtime.phase == MonitorPhase.TESTING_FADE
 
     val (badgeLabel, badgeColor, badgeBg) = when (runtime.phase) {
-        MonitorPhase.STANDBY -> Triple("IN ATTESA", TextSecondary, SurfaceHigh)
-        MonitorPhase.ARMED_IDLE -> Triple("ATTIVO • IN GUARDIA", EmeraldOk, EmeraldOkContainer)
-        MonitorPhase.COUNTING_DOWN -> Triple("CONTO ALLA ROVESCIA", LunarIndigo, LunarIndigoContainer)
-        MonitorPhase.PRE_FADE_PROMPT -> Triple("STAI GUARDANDO?", NocturnalAmber, NocturnalAmberContainer)
-        MonitorPhase.FADING_OUT -> Triple("FADE-OUT IN CORSO", NocturnalAmber, NocturnalAmberContainer)
-        MonitorPhase.TESTING_FADE -> Triple("TEST FADE-OUT (10s)", NocturnalAmber, NocturnalAmberContainer)
+        MonitorPhase.STANDBY -> Triple(stringResource(R.string.badge_standby), TextSecondary, SurfaceHigh)
+        MonitorPhase.ARMED_IDLE -> Triple(stringResource(R.string.badge_armed), EmeraldOk, EmeraldOkContainer)
+        MonitorPhase.COUNTING_DOWN -> Triple(stringResource(R.string.badge_countdown), LunarIndigo, LunarIndigoContainer)
+        MonitorPhase.PRE_FADE_PROMPT -> Triple(stringResource(R.string.badge_prompt), NocturnalAmber, NocturnalAmberContainer)
+        MonitorPhase.FADING_OUT -> Triple(stringResource(R.string.badge_fading), NocturnalAmber, NocturnalAmberContainer)
+        MonitorPhase.TESTING_FADE -> Triple(stringResource(R.string.badge_test), NocturnalAmber, NocturnalAmberContainer)
     }
 
     val animatedBadgeBg by animateColorAsState(targetValue = badgeBg, label = "badgeBg")
@@ -331,6 +336,7 @@ private fun HeroStatusCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
@@ -350,15 +356,15 @@ private fun HeroStatusCard(
                         }
                         Column {
                             Text(
-                                text = "NightGuard Sleep",
+                                text = stringResource(R.string.app_name),
                                 style = MaterialTheme.typography.titleLarge,
                                 color = TextPrimary
                             )
                             Text(
                                 text = if (runtime.serviceRunning) {
-                                    "Protezione notturna operativa"
+                                    stringResource(R.string.night_protection_on)
                                 } else {
-                                    "Prossima finestra ${formatTime(settings.startHour, settings.startMinute)}"
+                                    stringResource(R.string.next_window, formatTime(LocalContext.current, settings.startHour, settings.startMinute))
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary
@@ -367,6 +373,7 @@ private fun HeroStatusCard(
                     }
 
                     Surface(
+                        modifier = Modifier.widthIn(max = 150.dp),
                         shape = RoundedCornerShape(50),
                         color = animatedBadgeBg
                     ) {
@@ -396,14 +403,14 @@ private fun HeroStatusCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                                 Text(
                                     text = when {
-                                        isFading -> "Riduzione volume e luminosità"
-                                        runtime.phase == MonitorPhase.PRE_FADE_PROMPT -> "Avviso silenzioso attivo sullo schermo"
-                                        runtime.remainingSeconds != null -> "Fade-out programmato tra"
-                                        runtime.serviceRunning -> "Stato rilevamento"
-                                        else -> "Monitoraggio pronto"
+                                        isFading -> stringResource(R.string.lowering)
+                                        runtime.phase == MonitorPhase.PRE_FADE_PROMPT -> stringResource(R.string.silent_prompt_on)
+                                        runtime.remainingSeconds != null -> stringResource(R.string.fade_starts_in)
+                                        runtime.serviceRunning -> stringResource(R.string.detection_status)
+                                        else -> stringResource(R.string.monitoring_ready)
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary
@@ -411,9 +418,9 @@ private fun HeroStatusCard(
                                 Text(
                                     text = when {
                                         runtime.remainingSeconds != null -> formatCountdown(runtime.remainingSeconds)
-                                        runtime.serviceRunning && !runtime.isScreenInteractive -> "Schermo spento"
-                                        runtime.serviceRunning -> "In attesa"
-                                        else -> "Standby"
+                                        runtime.serviceRunning && !runtime.isScreenInteractive -> stringResource(R.string.screen_off)
+                                        runtime.serviceRunning -> stringResource(R.string.waiting)
+                                        else -> stringResource(R.string.standby)
                                     },
                                     style = MaterialTheme.typography.displaySmall,
                                     color = if (isFading || runtime.phase == MonitorPhase.PRE_FADE_PROMPT) {
@@ -440,7 +447,7 @@ private fun HeroStatusCard(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = if (runtime.isMediaAudioActive) "Audio attivo" else "Audio assente",
+                                        text = if (runtime.isMediaAudioActive) stringResource(R.string.audio_on) else stringResource(R.string.audio_off),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = if (runtime.isMediaAudioActive) EmeraldOk else TextSecondary
                                     )
@@ -448,9 +455,9 @@ private fun HeroStatusCard(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = if (runtime.accessibilityConnected) {
-                                        "Scorrimenti rilevati"
+                                        stringResource(R.string.scrolls_detected)
                                     } else {
-                                        "Accessibilità spenta"
+                                        stringResource(R.string.accessibility_off)
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (runtime.accessibilityConnected) TextSecondary else CoralMissing
@@ -470,7 +477,7 @@ private fun HeroStatusCard(
                                     trackColor = SurfaceHigh
                                 )
                                 Text(
-                                    text = "Oscuramento overlay ${(runtime.fadeProgress * 92).roundToInt()}% • Tocca per annullare",
+                                    text = stringResource(R.string.dimming_progress, (runtime.fadeProgress * 92).roundToInt()),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = NocturnalAmber
                                 )
@@ -502,15 +509,15 @@ private fun HeroStatusCard(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Monitoraggio video",
+                                text = stringResource(R.string.video_monitoring),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
                             Text(
                                 text = if (settings.stoppedUntilMs > System.currentTimeMillis()) {
-                                    "Sospeso fino a fine fascia • Non disturbare e sveglia invariati"
+                                    stringResource(R.string.paused_until_end)
                                 } else {
-                                    "Si accende da solo nella fascia; qui lo avvii o lo fermi"
+                                    stringResource(R.string.monitoring_hint)
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary
@@ -555,7 +562,7 @@ private fun HeroStatusCard(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isFading) "Annulla fade-out" else "Testa fade-out ora (10s)",
+                            text = if (isFading) stringResource(R.string.cancel_fade) else stringResource(R.string.test_fade),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -578,7 +585,7 @@ private fun HeroStatusCard(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "+${settings.snoozeMinutes}m",
+                                text = stringResource(R.string.plus_minutes, settings.snoozeMinutes),
                                 color = LunarIndigo,
                                 fontFamily = JetBrainsMonoFamily,
                                 fontWeight = FontWeight.Bold
@@ -620,19 +627,19 @@ private fun PermissionWarningBanner(
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "$missingCount autorizzazioni mancanti",
+                    text = pluralStringResource(R.plurals.permissions_missing, missingCount, missingCount),
                     style = MaterialTheme.typography.titleMedium,
                     color = NocturnalAmber
                 )
                 Text(
-                    text = "Tocca per aprire la checklist e abilitare overlay, accessibilità e allarmi.",
+                    text = stringResource(R.string.permissions_missing_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary.copy(alpha = 0.85f)
                 )
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                contentDescription = "Vai alle autorizzazioni",
+                contentDescription = stringResource(R.string.go_to_permissions),
                 tint = NocturnalAmber
             )
         }
@@ -675,7 +682,7 @@ private fun ScheduleWindowCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).padding(end = 12.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Schedule,
@@ -684,16 +691,16 @@ private fun ScheduleWindowCard(
                     )
                     Column {
                         Text(
-                            text = "Fascia oraria notturna",
+                            text = stringResource(R.string.night_window),
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary
                         )
                         Text(
                             text = when {
-                                !scheduleEnabled -> "Programmazione disattivata • Tocca gli orari per modificare"
-                                insideWindowNow -> "Attiva ora • Tocca inizio o fine per personalizzare"
-                                crossesMidnight -> "Attraversa la mezzanotte • Tocca gli orari per modificare"
-                                else -> "Programmata • Tocca gli orari per modificare"
+                                !scheduleEnabled -> stringResource(R.string.window_off)
+                                insideWindowNow -> stringResource(R.string.window_active)
+                                crossesMidnight -> stringResource(R.string.window_midnight)
+                                else -> stringResource(R.string.window_scheduled)
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = if (scheduleEnabled && insideWindowNow) EmeraldOk else TextSecondary
@@ -718,8 +725,8 @@ private fun ScheduleWindowCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 TimePillSelector(
-                    label = "Inizio",
-                    timeText = formatTime(startHour, startMinute),
+                    label = stringResource(R.string.start),
+                    timeText = formatTime(LocalContext.current, startHour, startMinute),
                     enabled = scheduleEnabled,
                     onClick = onClickStart,
                     modifier = Modifier
@@ -727,8 +734,8 @@ private fun ScheduleWindowCard(
                         .testTag("start_time_button")
                 )
                 TimePillSelector(
-                    label = "Fine",
-                    timeText = formatTime(endHour, endMinute),
+                    label = stringResource(R.string.end),
+                    timeText = formatTime(LocalContext.current, endHour, endMinute),
                     enabled = scheduleEnabled,
                     onClick = onClickEnd,
                     modifier = Modifier
@@ -744,12 +751,12 @@ private fun ScheduleWindowCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Non disturbare nella fascia",
+                        text = stringResource(R.string.dnd_in_window),
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary
                     )
                     Text(
-                        text = "Chiamano solo i contatti Preferiti",
+                        text = stringResource(R.string.only_favorites_call),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextSecondary
                     )
@@ -793,7 +800,7 @@ private fun TimePillSelector(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
@@ -801,14 +808,14 @@ private fun TimePillSelector(
                 )
                 Text(
                     text = timeText,
-                    style = MaterialTheme.typography.headlineSmall,
+                    style = if (timeText.length > 5) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
                     fontFamily = JetBrainsMonoFamily,
                     color = if (enabled) TextPrimary else TextMuted
                 )
             }
             Icon(
                 imageVector = Icons.Rounded.AccessTime,
-                contentDescription = "Modifica orario $label",
+                contentDescription = stringResource(R.string.edit_time, label),
                 tint = if (enabled) LunarIndigo else TextMuted
             )
         }
@@ -843,7 +850,7 @@ private fun TimersAndBehaviorCard(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "Tempi e comportamento",
+                text = stringResource(R.string.timing_title),
                 style = MaterialTheme.typography.titleLarge,
                 color = TextPrimary
             )
@@ -856,12 +863,13 @@ private fun TimersAndBehaviorCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Inattività prima del fade-out",
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        text = stringResource(R.string.inactivity),
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary
                     )
                     Text(
-                        text = "$inactivityMinutes min",
+                        text = stringResource(R.string.minutes_value, inactivityMinutes),
                         style = MaterialTheme.typography.titleMedium,
                         fontFamily = JetBrainsMonoFamily,
                         color = LunarIndigo
@@ -879,7 +887,7 @@ private fun TimersAndBehaviorCard(
                     )
                 )
                 Text(
-                    text = "Ogni tocco o scorrimento sullo schermo azzera questo timer.",
+                    text = stringResource(R.string.inactivity_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
@@ -896,12 +904,13 @@ private fun TimersAndBehaviorCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Durata fade-out graduale",
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        text = stringResource(R.string.fade_duration),
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary
                     )
                     Text(
-                        text = "$fadeDurationSeconds sec",
+                        text = stringResource(R.string.seconds_value, fadeDurationSeconds),
                         style = MaterialTheme.typography.titleMedium,
                         fontFamily = JetBrainsMonoFamily,
                         color = NocturnalAmber
@@ -936,7 +945,7 @@ private fun TimersAndBehaviorCard(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "${seconds}s",
+                                        text = stringResource(R.string.seconds_short, seconds),
                                         fontFamily = JetBrainsMonoFamily,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -958,7 +967,7 @@ private fun TimersAndBehaviorCard(
                     }
                 }
                 Text(
-                    text = "Abbassa il volume e stende un velo scuro; dopo la pausa rimette il volume. Il test è solo un'anteprima: non mette in pausa e non blocca.",
+                    text = stringResource(R.string.fade_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
@@ -974,12 +983,13 @@ private fun TimersAndBehaviorCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Durata rinvio (Snooze)",
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        text = stringResource(R.string.snooze_duration),
                         style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary
                     )
                     Text(
-                        text = "+$snoozeMinutes min",
+                        text = stringResource(R.string.plus_minutes_value, snoozeMinutes),
                         style = MaterialTheme.typography.labelLarge,
                         fontFamily = JetBrainsMonoFamily,
                         color = LunarIndigo
@@ -1003,7 +1013,7 @@ private fun TimersAndBehaviorCard(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "${minutes}m",
+                                        text = stringResource(R.string.minutes_short, minutes),
                                         fontFamily = JetBrainsMonoFamily,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                     )
@@ -1025,7 +1035,7 @@ private fun TimersAndBehaviorCard(
                     }
                 }
                 Text(
-                    text = "Usato dal pulsante Rinvia nella notifica e nell'avviso silenzioso sullo schermo.",
+                    text = stringResource(R.string.snooze_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
@@ -1051,12 +1061,12 @@ private fun TimersAndBehaviorCard(
                     )
                     Column {
                         Text(
-                            text = "Avviso silenzioso \"Stai guardando?\"",
+                            text = stringResource(R.string.silent_prompt),
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary
                         )
                         Text(
-                            text = "Mostra un banner silenzioso 15s prima di iniziare il fade-out",
+                            text = stringResource(R.string.silent_prompt_hint),
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
@@ -1096,12 +1106,12 @@ private fun TimersAndBehaviorCard(
                     )
                     Column {
                         Text(
-                            text = "Fallback video muti (+5 min)",
+                            text = stringResource(R.string.silent_videos),
                             style = MaterialTheme.typography.titleMedium,
                             color = TextPrimary
                         )
                         Text(
-                            text = "Avvia il fade-out dopo ${inactivityMinutes + 5} min se lo schermo resta acceso senza audio",
+                            text = stringResource(R.string.silent_videos_hint, inactivityMinutes + 5),
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
@@ -1124,9 +1134,14 @@ private fun TimersAndBehaviorCard(
     }
 }
 
-private fun formatTime(hour: Int, minute: Int): String {
-    return String.format(Locale.getDefault(), "%02d:%02d", hour, minute)
-}
+/** Ora nel formato scelto sul telefono (12 o 24 ore). */
+internal fun formatTime(context: Context, hour: Int, minute: Int): String =
+    DateFormat.getTimeFormat(context).format(
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+        }.time
+    )
 
 private fun formatCountdown(totalSeconds: Int): String {
     val minutes = totalSeconds / 60

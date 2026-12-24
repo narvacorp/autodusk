@@ -1,5 +1,6 @@
 package com.example.service
 
+import android.text.format.DateFormat
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -43,9 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -99,7 +98,7 @@ class SleepMonitorService : Service() {
                     // Lo spegnimento provocato dal nostro blocco non conta come attività.
                     if (SystemClock.elapsedRealtime() >= ignoreScreenOffUntilMs) {
                         timer.onActivity(SystemClock.elapsedRealtime())
-                        if (fadeJob?.isActive == true) cancelFadeAndRestore("Schermo spento")
+                        if (fadeJob?.isActive == true) cancelFadeAndRestore(getString(R.string.screen_off))
                     }
                 }
 
@@ -113,7 +112,7 @@ class SleepMonitorService : Service() {
 
                 Intent.ACTION_USER_PRESENT -> {
                     isScreenInteractive = true
-                    handleUserActivity("Telefono sbloccato")
+                    handleUserActivity(getString(R.string.phone_unlocked))
                 }
             }
         }
@@ -128,7 +127,7 @@ class SleepMonitorService : Service() {
 
         isScreenInteractive = powerManager.isInteractive
 
-        if (!startAsForeground(buildMonitorNotification("Monitoraggio attivo", "In attesa di inattività..."))) {
+        if (!startAsForeground(buildMonitorNotification(getString(R.string.monitoring_on), getString(R.string.waiting_inactivity)))) {
             (applicationContext as? NightGuardApp)?.notifyStartFailed()
             stopSelf()
             return
@@ -165,7 +164,7 @@ class SleepMonitorService : Service() {
                         if (until > 0L) app.notifyStopped(until, settings.dndEnabled)
                         repository.setManualMonitoringActive(false)
                     }
-                    cancelFadeAndRestore("Monitoraggio fermato")
+                    cancelFadeAndRestore(getString(R.string.monitoring_stopped))
                     stopSelfResult(startId)
                 }
             }
@@ -226,7 +225,7 @@ class SleepMonitorService : Service() {
         // La sveglia che suona ha la precedenza: via il velo, volume com'era.
         serviceScope.launch {
             WakeAlarmState.ringing.collect { ringing ->
-                if (ringing) handleUserActivity("Sveglia")
+                if (ringing) handleUserActivity(getString(R.string.alarm))
             }
         }
 
@@ -239,7 +238,7 @@ class SleepMonitorService : Service() {
 
         serviceScope.launch {
             SleepMonitorBus.userInteractionEvents.collect {
-                handleUserActivity("Tocco rilevato")
+                handleUserActivity(getString(R.string.touch_detected))
             }
         }
     }
@@ -331,7 +330,7 @@ class SleepMonitorService : Service() {
                 if (fadeJob?.isActive != true) {
                     evaluateIdleCountdown()
                 } else if (isInCall() && !isPhoneRinging()) {
-                    cancelFadeAndRestore("Chiamata in corso")
+                    cancelFadeAndRestore(getString(R.string.in_call))
                 }
                 delay(if (!isScreenInteractive && !isMediaAudioActive) IDLE_TICK_MS else 1000L)
             }
@@ -373,7 +372,7 @@ class SleepMonitorService : Service() {
         val settings = currentSettings
         if (!AlarmScheduler.shouldBeArmed(settings)) {
             if (SavedVolume.isWaiting(this)) {
-                showIdle("Volume a zero", "Lo rimetto appena la riproduzione si ferma")
+                showIdle(getString(R.string.volume_zero), getString(R.string.volume_zero_text))
                 return
             }
             SavedVolume.restoreIfSilent(this)
@@ -384,13 +383,13 @@ class SleepMonitorService : Service() {
 
         if (WakeAlarmState.ringing.value) {
             timer.onActivity(now)
-            showIdle("Sveglia", "Il timer riparte dopo la sveglia")
+            showIdle(getString(R.string.alarm), getString(R.string.timer_after_alarm))
             return
         }
 
         if (isInCall()) {
             if (!isPhoneRinging()) timer.onActivity(now)
-            showIdle("Chiamata in corso", "Il timer riparte a fine chiamata")
+            showIdle(getString(R.string.in_call), getString(R.string.timer_after_call))
             return
         }
 
@@ -402,7 +401,7 @@ class SleepMonitorService : Service() {
         }
 
         if (targetSeconds == null) {
-            showIdle("NightGuard in attesa", "Nessuna riproduzione audio rilevata")
+            showIdle(getString(R.string.app_waiting), getString(R.string.no_playback))
             return
         }
 
@@ -434,8 +433,8 @@ class SleepMonitorService : Service() {
             )
             showSilentPreFadeNotification(remainingSeconds, settings.snoozeMinutes)
             updateMonitorNotification(
-                title = "Stai ancora guardando?",
-                text = "Fade-out tra ${remainingSeconds}s • Tocca per continuare"
+                title = getString(R.string.still_watching),
+                text = getString(R.string.fade_in_tap, remainingSeconds)
             )
         } else {
             overlayController.removePreFadeBanner()
@@ -452,10 +451,9 @@ class SleepMonitorService : Service() {
                     preFadeRemainingSeconds = null
                 )
             }
-            val modeLabel = if (isMediaAudioActive) "Media attivi" else "Fallback video muti"
             updateMonitorNotification(
-                title = "$modeLabel • conto alla rovescia",
-                text = "Tocca lo schermo per azzerare il timer",
+                title = getString(if (isMediaAudioActive) R.string.countdown_media else R.string.countdown_silent),
+                text = getString(R.string.tap_to_reset),
                 countDownToMs = System.currentTimeMillis() + remainingSeconds * 1000L
             )
         }
@@ -493,7 +491,7 @@ class SleepMonitorService : Service() {
                 for (step in 1..steps) {
                     waitWhilePhoneRings()
                     if (isInCall()) {
-                        cancelFadeAndRestore("Chiamata in corso")
+                        cancelFadeAndRestore(getString(R.string.in_call))
                         return@launch
                     }
                     val progress = step.toFloat() / steps.toFloat()
@@ -516,15 +514,15 @@ class SleepMonitorService : Service() {
                         )
                     }
                     updateMonitorNotification(
-                        title = if (isTest) "Test fade-out in corso (${remainingSec}s)" else "Fade-out notturno (${remainingSec}s)",
-                        text = "Tocca lo schermo o premi Rinvia ${currentSettings.snoozeMinutes}m per annullare"
+                        title = if (isTest) getString(R.string.testing_fade, remainingSec) else getString(R.string.night_fade, remainingSec),
+                        text = getString(R.string.tap_or_snooze)
                     )
                     delay(stepDelayMs)
                 }
 
                 waitWhilePhoneRings()
                 if (isInCall()) {
-                    cancelFadeAndRestore("Chiamata in corso")
+                    cancelFadeAndRestore(getString(R.string.in_call))
                     return@launch
                 }
                 completedNormally = true
@@ -551,7 +549,7 @@ class SleepMonitorService : Service() {
 
         // L'anteprima mostra solo volume e velo: niente pausa, niente blocco.
         if (!isTest && (isInCall() || WakeAlarmState.ringing.value)) {
-            cancelFadeAndRestore("Chiamata o sveglia in corso")
+            cancelFadeAndRestore(getString(R.string.call_or_alarm))
             return
         }
 
@@ -571,7 +569,7 @@ class SleepMonitorService : Service() {
             }
 
             if (isInCall() || WakeAlarmState.ringing.value) {
-                cancelFadeAndRestore("Chiamata o sveglia in corso")
+                cancelFadeAndRestore(getString(R.string.call_or_alarm))
                 return
             }
 
@@ -587,15 +585,14 @@ class SleepMonitorService : Service() {
         if (!stillPlaying) restoreVolumeIfSaved()
         overlayController.removeDimmerOverlay()
 
-        val timeText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+        val timeText = DateFormat.getTimeFormat(this).format(Date())
         val statusSummary = if (isTest) {
-            "Anteprima completata alle $timeText"
+            getString(R.string.preview_done, timeText)
         } else {
-            buildString {
-                append(if (stillPlaying) "Il player ignora la pausa: volume a zero" else "Riproduzione in pausa")
-                if (lockAttempted) append(if (locked) " • schermo bloccato" else " • blocco non riuscito")
-                append(" alle $timeText")
-            }
+            listOfNotNull(
+                getString(if (stillPlaying) R.string.player_ignored_pause else R.string.playback_paused, timeText),
+                if (lockAttempted) getString(if (locked) R.string.screen_locked else R.string.lock_failed) else null
+            ).joinToString(" • ")
         }
 
         if (!isTest) timer.reset(SystemClock.elapsedRealtime())
@@ -614,7 +611,7 @@ class SleepMonitorService : Service() {
         if (isTest && !AlarmScheduler.shouldBeArmed(currentSettings)) {
             stopSelf()
         } else {
-            updateMonitorNotification(title = statusSummary, text = "Resto attivo fino a fine fascia oraria")
+            updateMonitorNotification(title = statusSummary, text = getString(R.string.on_until_end))
         }
     }
 
@@ -718,13 +715,13 @@ class SleepMonitorService : Service() {
         val snoozeMins = currentSettings.snoozeMinutes
         timer.snooze(SystemClock.elapsedRealtime(), snoozeMins)
         releaseAudioFocus()
-        cancelFadeAndRestore("Rinviato di $snoozeMins minuti")
+        cancelFadeAndRestore(resources.getQuantityString(R.plurals.snoozed_by, snoozeMins, snoozeMins))
     }
 
     private fun handleUserStillWatching() {
         timer.reset(SystemClock.elapsedRealtime())
         releaseAudioFocus()
-        cancelFadeAndRestore("Utente ancora attivo")
+        cancelFadeAndRestore(getString(R.string.still_awake))
     }
 
     private fun cancelFadeAndRestore(reason: String) {
@@ -751,8 +748,8 @@ class SleepMonitorService : Service() {
             )
         }
         updateMonitorNotification(
-            title = "Monitoraggio attivo",
-            text = "$reason • Timer azzerato"
+            title = getString(R.string.monitoring_on),
+            text = getString(R.string.timer_reset, reason)
         )
     }
 
@@ -814,7 +811,7 @@ class SleepMonitorService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val snoozeLabel = "Rinvia ${currentSettings.snoozeMinutes}m"
+        val snoozeLabel = getString(R.string.snooze_for, currentSettings.snoozeMinutes)
         return NotificationCompat.Builder(this, NightGuardApp.CHANNEL_MONITOR_ID)
             .setSmallIcon(R.drawable.ic_stat_nightguard)
             .setContentTitle(title)
@@ -854,16 +851,16 @@ class SleepMonitorService : Service() {
 
         val notification = NotificationCompat.Builder(this, NightGuardApp.CHANNEL_PRE_FADE_ID)
             .setSmallIcon(R.drawable.ic_stat_nightguard)
-            .setContentTitle("Stai ancora guardando?")
-            .setContentText("Fade-out silenzioso tra ${remainingSeconds}s. Tocca per continuare.")
+            .setContentTitle(getString(R.string.still_watching))
+            .setContentText(getString(R.string.fade_in_tap, remainingSeconds))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(stillWatchingIntent)
-            .addAction(0, "Sì, continuo", stillWatchingIntent)
-            .addAction(0, "Rinvia ${snoozeMinutes}m", snoozeIntent)
+            .addAction(0, getString(R.string.yes_continue), stillWatchingIntent)
+            .addAction(0, getString(R.string.snooze_for, snoozeMinutes), snoozeIntent)
             .build()
 
         preFadeNotificationShown = true

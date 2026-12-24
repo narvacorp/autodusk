@@ -1,5 +1,7 @@
 package com.example.permissions
 
+import com.example.R
+import androidx.annotation.StringRes
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.AlarmManager
@@ -30,10 +32,10 @@ enum class PermissionKind {
 
 data class PermissionChecklistItem(
     val kind: PermissionKind,
-    val title: String,
-    val description: String,
+    @StringRes val title: Int,
+    @StringRes val description: Int,
     val granted: Boolean,
-    val buttonLabel: String
+    @StringRes val buttonLabel: Int
 )
 
 data class PermissionSnapshot(
@@ -62,59 +64,59 @@ object PermissionHelper {
         val items = listOf(
             PermissionChecklistItem(
                 kind = PermissionKind.POST_NOTIFICATIONS,
-                title = "Notifiche di servizio e avviso silenzioso",
-                description = "Mostra la notifica persistente (Rinvia/Ferma) e l'avviso silenzioso prima del fade-out.",
+                title = R.string.perm_notifications,
+                description = R.string.perm_notifications_text,
                 granted = notifications,
-                buttonLabel = if (notifications) "Configurato" else "Consenti notifiche"
+                buttonLabel = if (notifications) R.string.configured else R.string.allow_notifications
             ),
             PermissionChecklistItem(
                 kind = PermissionKind.BATTERY_OPTIMIZATION,
-                title = "Esenzione risparmio energetico (App Salute)",
-                description = "Evita che Android sospenda il monitoraggio notturno del sonno in background. Su Samsung/Xiaomi verifica anche 'Nessuna restrizione' in Info App.",
+                title = R.string.perm_battery,
+                description = R.string.perm_battery_text,
                 granted = battery,
-                buttonLabel = if (battery) "Esentata" else "Disattiva risparmio energetico"
+                buttonLabel = if (battery) R.string.exempt else R.string.turn_off_battery_saving
             ),
             PermissionChecklistItem(
                 kind = PermissionKind.EXACT_ALARM,
-                title = "Allarmi esatti e avvio automatico",
-                description = "Avvia e arresta NightGuard Sleep esattamente agli orari impostati e dopo ogni accensione del telefono.",
+                title = R.string.perm_exact,
+                description = R.string.perm_exact_text,
                 granted = exactAlarm,
-                buttonLabel = if (exactAlarm) "Configurato" else "Abilita allarmi esatti"
+                buttonLabel = if (exactAlarm) R.string.configured else R.string.allow_exact
             ),
             PermissionChecklistItem(
                 kind = PermissionKind.SYSTEM_OVERLAY,
-                title = "Visualizzazione sopra altre app",
-                description = "Mostra il velo nero di fade-out (fino al 92%) sopra Netflix/Prime Video e il banner silenzioso sullo schermo.",
+                title = R.string.perm_overlay,
+                description = R.string.perm_overlay_text,
                 granted = overlay,
-                buttonLabel = if (overlay) "Attivo" else "Concedi overlay"
+                buttonLabel = if (overlay) R.string.on else R.string.allow_overlay
             ),
             PermissionChecklistItem(
                 kind = PermissionKind.DO_NOT_DISTURB,
-                title = "Non disturbare nella fascia oraria",
-                description = "Di notte squillano solo i contatti Preferiti; sveglie e media restano udibili.",
+                title = R.string.dnd_in_window,
+                description = R.string.perm_dnd_text,
                 granted = doNotDisturb,
-                buttonLabel = if (doNotDisturb) "Attivo" else "Consenti Non disturbare"
+                buttonLabel = if (doNotDisturb) R.string.on else R.string.allow_dnd
             ),
             PermissionChecklistItem(
                 kind = PermissionKind.FULL_SCREEN,
-                title = "Sveglia a schermo intero",
-                description = "Mostra Rimanda e Spegni sopra la schermata di blocco quando la sveglia suona.",
+                title = R.string.perm_full_screen,
+                description = R.string.perm_full_screen_text,
                 granted = fullScreen,
-                buttonLabel = if (fullScreen) "Attivo" else "Consenti schermo intero"
+                buttonLabel = if (fullScreen) R.string.on else R.string.allow_full_screen
             ),
             PermissionChecklistItem(
                 kind = PermissionKind.NOTIFICATION_LISTENER,
-                title = "Accesso alle notifiche (MediaSession)",
-                description = "Consente di mettere in pausa le sessioni multimediali attive al termine del fade-out.",
+                title = R.string.perm_listener,
+                description = R.string.perm_listener_text,
                 granted = notificationListener,
-                buttonLabel = if (notificationListener) "Attivo" else "Apri accesso notifiche"
+                buttonLabel = if (notificationListener) R.string.on else R.string.open_listener
             ),
             PermissionChecklistItem(
                 kind = PermissionKind.ACCESSIBILITY_SERVICE,
-                title = "Servizio di Accessibilità (Tocco e Blocco)",
-                description = "Rileva tocchi e scorrimenti senza leggere i contenuti e blocca lo schermo quando ti addormenti.",
+                title = R.string.perm_accessibility,
+                description = R.string.perm_accessibility_text,
                 granted = accessibility,
-                buttonLabel = if (accessibility) "Attivo" else "Abilita accessibilità"
+                buttonLabel = if (accessibility) R.string.on else R.string.allow_accessibility
             )
         )
 

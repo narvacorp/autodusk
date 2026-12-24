@@ -1,5 +1,6 @@
 package com.example.overlay
 
+import com.example.R
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
@@ -137,7 +138,7 @@ class OverlayController(private val context: Context) {
         mainHandler.post {
             if (!canDrawOverlays() || windowManager == null) return@post
 
-            val subtitleText = "Fade-out tra ${remainingSeconds}s • Tocca per continuare"
+            val subtitleText = context.getString(R.string.fade_in_tap, remainingSeconds)
             val existingSubtitle = preFadeSubtitleView
             if (preFadeContainer != null && existingSubtitle != null) {
                 existingSubtitle.text = subtitleText
@@ -174,7 +175,7 @@ class OverlayController(private val context: Context) {
             }
 
             val titleView = TextView(context).apply {
-                text = "Stai ancora guardando?"
+                text = context.getString(R.string.still_watching)
                 setTextColor(Color.parseColor("#F1F5FF"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setTypeface(Typeface.DEFAULT_BOLD)
@@ -193,7 +194,7 @@ class OverlayController(private val context: Context) {
             }
 
             val actionButton = TextView(context).apply {
-                text = "Rinvia +${snoozeMinutes}m"
+                text = context.getString(R.string.snooze_for, snoozeMinutes)
                 setTextColor(Color.parseColor("#B6C8FF"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
                 setTypeface(Typeface.DEFAULT_BOLD)

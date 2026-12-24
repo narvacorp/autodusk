@@ -54,7 +54,7 @@ class WakeAlarmService : Service() {
                     ACTION_SNOOZE -> if (WakeAlarmScheduler.snooze(this, session.snoozeMinutes)) {
                         stopRinging()
                     } else {
-                        showWarning("Impossibile rimandare. Controlla l’accesso ad allarmi e promemoria.")
+                        showWarning(getString(R.string.cannot_snooze))
                     }
                 }
             }
@@ -89,7 +89,7 @@ class WakeAlarmService : Service() {
         handler.postDelayed(timeout, remainingMillis)
         if (config.vibrate) startVibration()
         audio = WakeAlarmAudio(this, handler) {
-            showWarning("Impossibile riprodurre la suoneria.")
+            showWarning(getString(R.string.cannot_play))
         }.also { it.start() }
     }
 
@@ -148,8 +148,8 @@ class WakeAlarmService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_nightguard)
-            .setContentTitle("Sveglia")
-            .setContentText(session.message ?: "La sveglia sta suonando")
+            .setContentTitle(getString(R.string.alarm))
+            .setContentText(session.message ?: getString(R.string.alarm_ringing))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -158,8 +158,8 @@ class WakeAlarmService : Service() {
             .setOnlyAlertOnce(true)
             .setContentIntent(show)
             .apply { if (launchFullScreen) setFullScreenIntent(show, true) }
-            .addAction(0, "Rimanda", actionPendingIntent(ACTION_SNOOZE, session.id))
-            .addAction(0, "Spegni", actionPendingIntent(ACTION_DISMISS, session.id))
+            .addAction(0, getString(R.string.alarm_snooze), actionPendingIntent(ACTION_SNOOZE, session.id))
+            .addAction(0, getString(R.string.dismiss), actionPendingIntent(ACTION_DISMISS, session.id))
             .build()
     }
 
@@ -219,8 +219,8 @@ class WakeAlarmService : Service() {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Sveglia", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "Mostra la sveglia e i comandi per rimandarla o spegnerla"
+                NotificationChannel(CHANNEL_ID, context.getString(R.string.alarm), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = context.getString(R.string.alarm_channel_text)
                     setSound(null, null)
                     enableVibration(false)
                     setShowBadge(false)

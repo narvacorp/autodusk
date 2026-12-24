@@ -265,10 +265,10 @@ fun NightGuardRootApp(
                     icon = {
                         Icon(
                             imageVector = Icons.Rounded.Alarm,
-                            contentDescription = "Sveglia"
+                            contentDescription = stringResource(R.string.alarm)
                         )
                     },
-                    label = { Text("Sveglia") },
+                    label = { Text(stringResource(R.string.alarm)) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = LunarIndigo,
                         selectedTextColor = LunarIndigo,
@@ -434,6 +434,7 @@ private fun FirstLaunchPermissionDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -443,7 +444,7 @@ private fun FirstLaunchPermissionDialog(
                             tint = LunarIndigo
                         )
                         Text(
-                            text = "Configurazione iniziale",
+                            text = stringResource(R.string.setup_title),
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary
                         )
@@ -469,7 +470,7 @@ private fun FirstLaunchPermissionDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "Configuriamo subito i permessi necessari per il funzionamento automatico notturno (modalità Salute senza risparmio energetico):",
+                    text = stringResource(R.string.setup_text),
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
@@ -485,12 +486,12 @@ private fun FirstLaunchPermissionDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = currentItem.title,
+                            text = stringResource(currentItem.title),
                             style = MaterialTheme.typography.titleMedium,
                             color = LunarIndigo
                         )
                         Text(
-                            text = currentItem.description,
+                            text = stringResource(currentItem.description),
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextPrimary.copy(alpha = 0.9f)
                         )
@@ -509,7 +510,7 @@ private fun FirstLaunchPermissionDialog(
                     contentColor = OledBlack
                 )
             ) {
-                Text(currentItem.buttonLabel)
+                Text(stringResource(currentItem.buttonLabel))
             }
         },
         dismissButton = {
@@ -518,7 +519,7 @@ private fun FirstLaunchPermissionDialog(
                     onClick = onDismissLater,
                     modifier = Modifier.testTag("onboarding_later_button")
                 ) {
-                    Text("Più tardi", color = TextSecondary)
+                    Text(stringResource(R.string.later), color = TextSecondary)
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 OutlinedButton(
@@ -526,7 +527,7 @@ private fun FirstLaunchPermissionDialog(
                     modifier = Modifier.testTag("onboarding_skip_step_button"),
                     border = BorderStroke(1.dp, CardStroke)
                 ) {
-                    Text("Salta", color = TextPrimary)
+                    Text(stringResource(R.string.skip), color = TextPrimary)
                 }
             }
         }

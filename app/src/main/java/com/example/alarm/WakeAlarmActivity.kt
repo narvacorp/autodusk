@@ -1,5 +1,7 @@
 package com.example.alarm
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -67,7 +69,7 @@ class WakeAlarmActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterVertically),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text("Sveglia", style = MaterialTheme.typography.displaySmall)
+                        Text(stringResource(R.string.alarm), style = MaterialTheme.typography.displaySmall)
                         ringing?.let { AlarmRingControls(it) }
                     }
                 }
@@ -111,11 +113,11 @@ internal fun AlarmRingControls(session: WakeAlarmSession) {
             onClick = { WakeAlarmService.control(context, snooze = true, session.id) },
             modifier = Modifier.fillMaxWidth().height(180.dp),
             shape = RoundedCornerShape(36.dp),
-        ) { Text("Rimanda ${session.snoozeMinutes} min", style = MaterialTheme.typography.headlineLarge) }
+        ) { Text(stringResource(R.string.alarm_snooze_for, session.snoozeMinutes), style = MaterialTheme.typography.headlineLarge) }
         OutlinedButton(
             onClick = { WakeAlarmService.control(context, snooze = false, session.id) },
             modifier = Modifier.fillMaxWidth().height(180.dp),
             shape = RoundedCornerShape(36.dp),
-        ) { Text("Spegni", style = MaterialTheme.typography.displaySmall) }
+        ) { Text(stringResource(R.string.dismiss), style = MaterialTheme.typography.displaySmall) }
     }
 }
